@@ -1,0 +1,9 @@
+class: MealSuggestion
+fields:
+  recipeId: UuidValue?
+  name: String
+  reason: String
+  useSoon: List<String>
+  have: List<String>
+  missing: List<String>
+  missingItems: List<FoodItemInstance>

@@ -1,0 +1,10 @@
+class: AssistantReply
+fields:
+  text: String
+  suggestions: List<MealSuggestion>
+  allergyApplied: bool
+  ### Đề xuất thêm vào lịch ăn hoặc đi chợ, chờ người dùng xác nhận.
+  actions: List<AssistantAction>
+  quota: AssistantQuota?
+  fridgeProposal: FridgeChangeProposal?
+  conversationId: UuidValue?

@@ -1,0 +1,8 @@
+### Bản xem trước thay đổi tủ, chỉ sống ở app cho tới khi người dùng xác nhận.
+class: FridgeChangeProposal
+fields:
+  familyGroupId: UuidValue
+  lines: List<FridgeChangeLine>
+  recipeName: String?
+  ### Nguyên liệu của công thức mà tủ không có.
+  missingFromFridge: List<String>

@@ -1,0 +1,8 @@
+enum: FridgeChangeIssue
+serialized: byName
+values:
+  - notInCatalog
+  - notInFridge
+  - unitMismatch
+  - missingAmount
+  - overDeduct

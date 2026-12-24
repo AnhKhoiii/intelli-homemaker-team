@@ -1,0 +1,12 @@
+class: MealRecipeBookmark
+table: meal_recipe_bookmark
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  recipe: MealRecipe?, relation(onDelete=Cascade)
+  appUser: AppUser?, relation(onDelete=Cascade)
+  createdAt: DateTime?, defaultPersist=now
+
+indexes:
+  meal_recipe_bookmark_user_recipe_unique_idx:
+    fields: appUserId, recipeId
+    unique: true

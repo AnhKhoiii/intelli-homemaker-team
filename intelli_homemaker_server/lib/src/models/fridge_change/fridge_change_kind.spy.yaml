@@ -1,0 +1,7 @@
+enum: FridgeChangeKind
+serialized: byName
+values:
+  - add
+  - deduct
+  - update
+  - delete

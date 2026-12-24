@@ -1,0 +1,16 @@
+### Cuộc trò chuyện với trợ lý bếp, thuộc một người dùng và một gia đình.
+class: AssistantConversation
+table: assistant_conversation
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  appUser: AppUser?, relation(onDelete=Cascade)
+  familyGroup: FamilyGroup?, relation(onDelete=Cascade)
+  title: String
+  createdAt: DateTime
+  updatedAt: DateTime
+
+indexes:
+  assistant_conversation_user_updated_idx:
+    fields: appUserId, updatedAt
+  assistant_conversation_updated_idx:
+    fields: updatedAt

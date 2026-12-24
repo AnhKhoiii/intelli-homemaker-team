@@ -1,0 +1,13 @@
+class: AiConsent
+table: ai_consent
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  appUser: AppUser?, relation(onDelete=Cascade)
+  version: int
+  consentedAt: DateTime
+  revokedAt: DateTime?
+
+indexes:
+  ai_consent_app_user_unique_idx:
+    fields: appUserId
+    unique: true

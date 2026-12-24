@@ -1,0 +1,3 @@
+class: MealRecipeStep
+fields:
+  description: String?, defaultPersist=""

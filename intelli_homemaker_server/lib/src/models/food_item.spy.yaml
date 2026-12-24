@@ -1,0 +1,7 @@
+class: FoodItem
+table: food_item
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  name: String
+  description: String?, defaultPersist=''
+  createdAt: DateTime?, defaultPersist=now

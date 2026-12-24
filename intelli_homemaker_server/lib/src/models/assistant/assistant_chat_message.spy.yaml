@@ -1,0 +1,4 @@
+class: AssistantChatMessage
+fields:
+  role: AssistantRole
+  text: String

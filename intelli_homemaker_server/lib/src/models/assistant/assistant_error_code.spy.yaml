@@ -1,0 +1,9 @@
+enum: AssistantErrorCode
+serialized: byName
+values:
+  - consentRequired
+  - notMember
+  - invalidInput
+  - aiUnavailable
+  - quotaExceeded
+  - conversationNotFound

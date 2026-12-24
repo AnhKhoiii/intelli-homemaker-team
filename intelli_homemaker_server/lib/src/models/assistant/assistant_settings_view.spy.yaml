@@ -1,0 +1,4 @@
+### Cài đặt trợ lý AI trả về cho ứng dụng.
+class: AssistantSettingsView
+fields:
+  allowUnsavedMealPlan: bool

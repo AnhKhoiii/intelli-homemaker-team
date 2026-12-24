@@ -1,0 +1,7 @@
+class: FridgeChangeResult
+fields:
+  addedCount: int
+  deductedCount: int
+  removedCount: int
+  updatedCount: int, default=0
+  alreadyApplied: bool

@@ -1,0 +1,9 @@
+class: FridgeFoodMonthlyStat
+fields:
+  foodItem: FoodItem
+  unitName: String
+  openingQuantity: double
+  totalAdded: double
+  totalConsumed: double
+  closingQuantity: double
+  entries: List<FridgeStatEntry>

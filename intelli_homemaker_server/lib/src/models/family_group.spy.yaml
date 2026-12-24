@@ -1,0 +1,7 @@
+class: FamilyGroup
+table: family_group
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  name: String?, defaultPersist=''
+  createBy: AppUser?, relation
+  createdAt: DateTime?, defaultPersist=now

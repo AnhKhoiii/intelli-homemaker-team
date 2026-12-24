@@ -1,0 +1,8 @@
+class: MeasuringUnit
+table: measuring_unit
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  name: String  
+  baseUnit: MeasuringUnit?, relation
+  scaleFactor: double?, defaultPersist=1
+  createdAt: DateTime?, defaultPersist=now

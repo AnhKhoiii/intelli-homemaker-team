@@ -1,0 +1,6 @@
+### Chi tiết một cuộc trò chuyện kèm toàn bộ tin nhắn.
+class: AssistantConversationView
+fields:
+  id: UuidValue
+  title: String
+  messages: List<AssistantConversationMessage>

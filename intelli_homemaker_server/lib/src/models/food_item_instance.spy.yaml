@@ -1,0 +1,5 @@
+class: FoodItemInstance
+fields:
+  foodItem: FoodItem?
+  quantity: double, default=0
+  measuringUnit: MeasuringUnit?

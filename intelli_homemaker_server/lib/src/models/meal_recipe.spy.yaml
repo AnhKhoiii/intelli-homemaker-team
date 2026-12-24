@@ -1,0 +1,21 @@
+class: MealRecipe
+table: meal_recipe
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  name: String, default=''
+  description: String?, defaultPersist=''
+  mealType: String?, defaultPersist='dinner'
+  prepTimeMinutes: int?, defaultPersist=30
+  servings: int?, defaultPersist=2
+  creator: AppUser?, relation(optional, onDelete=SetNull)
+  familyGroup: FamilyGroup?, relation(optional, onDelete=SetNull)
+  isPublic: bool, default=false
+  ingredients: List<FoodItemInstance>
+  step: List<MealRecipeStep>
+  createdAt: DateTime?, defaultPersist=now
+  
+  creatorName: String?, !persist
+
+indexes:
+  meal_recipe_is_public_idx:
+    fields: isPublic

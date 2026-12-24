@@ -1,0 +1,5 @@
+class: FridgeStatEntry
+fields:
+  timestamp: DateTime
+  quantityChange: double
+  unitName: String

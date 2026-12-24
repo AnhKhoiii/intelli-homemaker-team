@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: '4.0.2'
+      SERVERPOD_PASSWORD_database: '1VhD-OXhp_za0kXjJMqtqiQu5RB9INWF'
+      SERVERPOD_PASSWORD_redis: 'ySriMuefMqT2TOlt3icghrzNXP1lyDv-'
+      # Dummy values for tests only. config/passwords.yaml is not committed.
+      SERVERPOD_PASSWORD_serviceSecret: 'ci-dummy-service-secret-0123456789'
+      SERVERPOD_PASSWORD_emailSecretHashPepper: 'ci-dummy-email-pepper-0123456789'
+      SERVERPOD_PASSWORD_jwtRefreshTokenHashPepper: 'ci-dummy-refresh-pepper-0123456789'
+      SERVERPOD_PASSWORD_jwtHmacSha512PrivateKey: 'ci-dummy-hmac-sha512-private-key-0123456789-0123456789-0123456789'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.4'
+
+      # The test config sets `database.dataPath`, so the tests run against an
+      # embedded PostgreSQL that Serverpod starts itself. No Docker needed.
+      # The binaries are downloaded once and cached here between runs. The
+      # bundle changes with the Serverpod version, so the version is in the key.
+      - name: Cache embedded PostgreSQL binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/serverpod/pg-binaries
+          key: serverpod-pg-binaries-${{runner.os}}-${{env.VERSION}}
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Install Serverpod CLI
+        run: |
+          dart install serverpod_cli@$VERSION
+          # `dart install` puts executables in the Dart data home, which is not
+          # on the PATH of a GitHub runner.
+          echo "${XDG_STATE_HOME:-$HOME/.local/state}/Dart/install/bin" >> "$GITHUB_PATH"
+
+      - name: Run Serverpod generator
+        working-directory: intelli_homemaker_server
+        run: serverpod generate
+
+      - name: Run tests
+        working-directory: intelli_homemaker_server
+        run: dart test

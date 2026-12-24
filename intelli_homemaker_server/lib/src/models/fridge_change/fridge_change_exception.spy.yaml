@@ -1,0 +1,5 @@
+exception: FridgeChangeException
+fields:
+  code: FridgeChangeErrorCode
+  message: String
+  lineIndexes: List<int>
