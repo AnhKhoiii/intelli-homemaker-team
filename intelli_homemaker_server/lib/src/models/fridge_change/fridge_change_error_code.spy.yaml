@@ -1,0 +1,7 @@
+enum: FridgeChangeErrorCode
+serialized: byName
+values:
+  - notMember
+  - invalidLine
+  - rowGone
+  - keyConflict

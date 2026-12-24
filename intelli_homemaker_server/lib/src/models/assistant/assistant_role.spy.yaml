@@ -1,0 +1,5 @@
+enum: AssistantRole
+serialized: byName
+values:
+  - user
+  - assistant

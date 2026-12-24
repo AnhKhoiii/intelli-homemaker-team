@@ -1,0 +1,14 @@
+class: FridgeChangeLine
+fields:
+  kind: FridgeChangeKind
+  ### Tên AI ghi, để hiện khi chưa khớp danh mục.
+  rawName: String
+  foodItem: FoodItem?
+  quantity: double?
+  measuringUnit: MeasuringUnit?
+  rawUnit: String?
+  expiry: DateTime?
+  ### Dòng tủ chọn sẵn, chỉ dòng trừ.
+  fridgeItemId: UuidValue?
+  stockOptions: List<FridgeStockOption>
+  issues: List<FridgeChangeIssue>

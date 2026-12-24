@@ -1,0 +1,6 @@
+### Tóm tắt một cuộc trò chuyện để hiện trong danh sách.
+class: AssistantConversationSummary
+fields:
+  id: UuidValue
+  title: String
+  updatedAt: DateTime

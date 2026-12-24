@@ -1,0 +1,117 @@
+emailIdp:
+  - login:
+  - startRegistration:
+  - verifyRegistrationCode:
+  - finishRegistration:
+  - startPasswordReset:
+  - verifyPasswordResetCode:
+  - finishPasswordReset:
+  - hasAccount:
+jwtRefresh:
+  - refreshAccessToken:
+assistant:
+  - getConsentStatus:
+  - giveConsent:
+  - revokeConsent:
+  - getSettings:
+  - updateSettings:
+  - getQuota:
+  - listConversations:
+  - getConversation:
+  - deleteConversation:
+  - ask:
+familyGroup:
+  - create:
+  - listMine:
+  - getById:
+  - listMembers:
+  - rename:
+  - addMemberByEmail:
+  - removeMember:
+  - delete:
+familyTask:
+  - create:
+  - listByFamily:
+  - getById:
+  - update:
+  - delete:
+fridgeItem:
+  - listByFamily:
+  - getById:
+  - create:
+  - update:
+  - delete:
+  - applyChanges:
+fridgeStats:
+  - getMonthlyStats:
+image:
+  - createFoodItemImage:
+  - deleteFoodItemImage:
+  - getFoodItemImage:
+  - createCategoryImage:
+  - deleteCategoryImage:
+  - getCategoryImage:
+  - createUserAvatar:
+  - deleteUserAvatar:
+  - getUserAvatar:
+  - getMyAvatar:
+  - createMealRecipeImage:
+  - deleteMealRecipeImage:
+  - getMealRecipeImage:
+mealPlanEntry:
+  - listByFamily:
+  - getById:
+  - create:
+  - update:
+  - delete:
+mealRecipe:
+  - create:
+  - update:
+  - delete:
+  - getById:
+  - listMine:
+  - listFamily:
+  - listPublic:
+  - listSaved:
+  - saveBookmark:
+  - removeBookmark:
+  - list:
+userAdmin:
+  - listUsers:
+  - findByEmail:
+  - getEmail:
+  - setAdminRole:
+  - setBlocked:
+  - deleteUser:
+categoryAdmin:
+  - create:
+  - update:
+  - delete:
+  - assignFoodItem:
+  - removeFoodItem:
+category:
+  - getById:
+  - search:
+  - listFoodItems:
+  - listCategoriesForFoodItem:
+foodItemAdmin:
+  - create:
+  - update:
+  - delete:
+foodItem:
+  - getById:
+  - search:
+measuringUnitAdmin:
+  - create:
+  - update:
+  - delete:
+measuringUnit:
+  - getById:
+  - list:
+userProfile:
+  - get:
+  - changeUserName:
+  - changeFullName:
+  - deleteMe:
+  - removeUserImage:
+  - setUserImage:

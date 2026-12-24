@@ -1,0 +1,15 @@
+class: FamilyTask
+table: family_task
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  scheduledNotifyInstance: ScheduledNotifyInstance?, relation(optional)
+  name: String?, defaultPersist=''
+  description: String?, defaultPersist=''
+  items: List<FoodItemInstance>
+  familyGroup: FamilyGroup?, relation
+  assignedTo: AppUser?, relation
+  createBy: AppUser?, relation
+  dueDate: DateTime?, defaultPersist=now
+  createdAt: DateTime?, defaultPersist=now
+
+  assignedToName: String?, !persist

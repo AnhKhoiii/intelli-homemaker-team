@@ -1,0 +1,7 @@
+class: Category
+table: category
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  name: String  
+  description: String?
+  createdAt: DateTime?, defaultPersist=now

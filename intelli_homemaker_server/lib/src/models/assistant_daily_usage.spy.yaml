@@ -1,0 +1,15 @@
+### Số lượt hỏi trợ lý của một người trong một ngày. Không lưu nội dung.
+class: AssistantDailyUsage
+table: assistant_daily_usage
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  appUser: AppUser?, relation(onDelete=Cascade)
+  ### Ngày theo giờ Việt Nam, dạng yyyy-MM-dd.
+  usageDate: String
+  ### Số lượt đang giữ chỗ hoặc đã dùng. Tên count bị Serverpod giữ riêng.
+  usedCount: int, column=count
+
+indexes:
+  assistant_daily_usage_user_date_idx:
+    fields: appUserId, usageDate
+    unique: true

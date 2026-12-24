@@ -1,0 +1,13 @@
+enum: AssistantActionType
+serialized: byName
+values:
+  - addToMealPlan
+  - updateMealPlan
+  - deleteMealPlan
+  - createShoppingTask
+  - createFamilyTask
+  - updateTask
+  - deleteTask
+  - createRecipe
+  - updateRecipe
+  - deleteRecipe

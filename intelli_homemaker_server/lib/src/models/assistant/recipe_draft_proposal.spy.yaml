@@ -1,0 +1,10 @@
+class: RecipeDraftProposal
+fields:
+  name: String
+  description: String?
+  mealType: String?
+  prepTimeMinutes: int?
+  servings: int?
+  ingredients: List<FoodItemInstance>
+  unmatchedIngredients: List<String>
+  steps: List<String>

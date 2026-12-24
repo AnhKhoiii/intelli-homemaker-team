@@ -1,0 +1,15 @@
+### Một tin nhắn trong cuộc trò chuyện với trợ lý bếp.
+class: AssistantConversationMessage
+table: assistant_conversation_message
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  conversation: AssistantConversation?, relation(onDelete=Cascade)
+  role: AssistantRole
+  text: String
+  suggestions: List<MealSuggestion>
+  allergyApplied: bool
+  createdAt: DateTime
+
+indexes:
+  assistant_conversation_message_conv_created_idx:
+    fields: conversationId, createdAt

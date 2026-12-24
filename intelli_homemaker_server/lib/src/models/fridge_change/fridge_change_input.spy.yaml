@@ -1,0 +1,8 @@
+class: FridgeChangeInput
+fields:
+  kind: FridgeChangeKind
+  foodItemId: UuidValue
+  quantity: double
+  measuringUnitId: UuidValue
+  expiry: DateTime?
+  fridgeItemId: UuidValue?

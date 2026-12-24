@@ -1,0 +1,10 @@
+class: FridgeItem
+table: fridge_item
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  family: FamilyGroup?, relation
+  foodItem: FoodItem?, relation
+  quantity: double?, defaultPersist=0
+  measuringUnit: MeasuringUnit?, relation
+  expiry: DateTime?,
+  createdAt: DateTime?, defaultPersist=now

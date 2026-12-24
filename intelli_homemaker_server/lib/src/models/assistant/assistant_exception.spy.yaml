@@ -1,0 +1,4 @@
+exception: AssistantException
+fields:
+  code: AssistantErrorCode
+  message: String

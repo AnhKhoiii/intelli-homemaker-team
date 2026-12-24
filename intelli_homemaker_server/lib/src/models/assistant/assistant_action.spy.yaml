@@ -1,0 +1,18 @@
+### Một việc trợ lý đề xuất làm thay người dùng. Server đã kiểm tra, nhưng
+### chỉ được thực hiện khi người dùng bấm xác nhận trong app.
+class: AssistantAction
+fields:
+  type: AssistantActionType
+  ### Món của đề xuất. `recipeId` chỉ lấy từ công thức ứng viên của server.
+  meal: MealSuggestion
+  ### Ngày theo lịch Việt Nam, dạng `yyyy-MM-dd`: ngày bữa ăn, hoặc hạn công việc (có thể rỗng).
+  date: String
+  ### `breakfast`, `lunch`, `dinner` hoặc `snack` với lịch ăn; `null` với công việc.
+  mealType: String?
+  targetId: UuidValue?
+  targetLabel: String?
+  title: String?
+  description: String?
+  isCompleted: bool?
+  isUnsavedMeal: bool?
+  recipeDraft: RecipeDraftProposal?

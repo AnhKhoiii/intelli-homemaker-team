@@ -1,0 +1,5 @@
+### Lượt hỏi trợ lý trong ngày của người gọi.
+class: AssistantQuota
+fields:
+  dailyLimit: int
+  remaining: int

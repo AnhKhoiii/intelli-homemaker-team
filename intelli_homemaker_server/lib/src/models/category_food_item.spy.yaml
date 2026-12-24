@@ -1,0 +1,7 @@
+class: CategoryFoodItem
+table: category_food_item
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  category: Category?, relation
+  foodItem: FoodItem?, relation
+  createdAt: DateTime?, defaultPersist=now

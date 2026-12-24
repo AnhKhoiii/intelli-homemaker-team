@@ -1,0 +1,12 @@
+### Cài đặt trợ lý AI theo tài khoản.
+class: AssistantSettings
+table: assistant_settings
+fields:
+  appUser: AppUser?, relation(onDelete=Cascade)
+  allowUnsavedMealPlan: bool, default=false
+  updatedAt: DateTime
+
+indexes:
+  assistant_settings_app_user_unique_idx:
+    fields: appUserId
+    unique: true
