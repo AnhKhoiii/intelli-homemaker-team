@@ -1,0 +1,7 @@
+### Một dòng tủ có thể chọn để trừ, với số lượng lúc tạo thẻ.
+class: FridgeStockOption
+fields:
+  fridgeItemId: UuidValue
+  quantity: double
+  measuringUnit: MeasuringUnit
+  expiry: DateTime?

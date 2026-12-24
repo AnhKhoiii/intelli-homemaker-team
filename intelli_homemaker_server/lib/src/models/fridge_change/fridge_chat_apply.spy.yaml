@@ -1,0 +1,13 @@
+### Mỗi dòng là một lần xác nhận thay đổi tủ từ chat, dùng để chống ghi trùng.
+### `id` chính là `applyKey` do app tạo. Không lưu tên món hay nội dung chat.
+class: FridgeChatApply
+table: fridge_chat_apply
+fields:
+  id: UuidValue, defaultModel=random_v7
+  appUser: AppUser?, relation(onDelete=Cascade)
+  family: FamilyGroup?, relation(onDelete=Cascade)
+  addedCount: int
+  deductedCount: int
+  removedCount: int
+  updatedCount: int, default=0
+  createdAt: DateTime?, defaultPersist=now

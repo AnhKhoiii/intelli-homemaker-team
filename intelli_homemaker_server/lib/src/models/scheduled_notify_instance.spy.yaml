@@ -1,0 +1,8 @@
+class: ScheduledNotifyInstance
+table: scheduled_notify_instance
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  description: String?, defaultPersist=""
+  target: AppUser?, relation
+  scheduledAt: DateTime?, defaultPersist=now
+  createdAt: DateTime?, defaultPersist=now

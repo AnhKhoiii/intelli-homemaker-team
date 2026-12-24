@@ -1,0 +1,9 @@
+class: FridgeTransaction
+table: fridge_transaction
+fields:
+  id: UuidValue?, defaultPersist=random_v7
+  family: FamilyGroup?, relation(onDelete=Cascade)
+  foodItem: FoodItem?, relation(onDelete=Cascade)
+  measuringUnit: MeasuringUnit?, relation
+  quantityChange: double
+  createdAt: DateTime?, defaultPersist=now
