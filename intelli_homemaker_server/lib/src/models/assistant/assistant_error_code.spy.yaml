@@ -7,3 +7,4 @@ values:
   - aiUnavailable
   - quotaExceeded
   - conversationNotFound
+  - recipientChanged

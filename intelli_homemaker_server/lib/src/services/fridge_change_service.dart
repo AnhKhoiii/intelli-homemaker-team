@@ -8,9 +8,12 @@ import 'package:serverpod/serverpod.dart';
 /// Ghi các thay đổi tủ người dùng đã xác nhận: tất cả hoặc không gì, và mỗi
 /// `applyKey` chỉ ghi một lần. Người gọi phải đã được kiểm tra là thành viên.
 class FridgeChangeService {
+  FridgeChangeService({FridgeStockService? stock})
+    : _stock = stock ?? FridgeStockService();
+
   static const int maxLines = 20;
 
-  final FridgeStockService _stock = FridgeStockService();
+  final FridgeStockService _stock;
 
   Future<FridgeChangeResult> apply(
     Session session, {

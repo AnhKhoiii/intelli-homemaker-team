@@ -1,27 +1,20 @@
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart';
-import '../../../client.dart' as app_client;
 import '../domain/family_member.dart';
 import '../domain/family_member_draft.dart';
 import '../domain/profile.dart';
-import '../domain/recipe.dart';
-import '../domain/recipe_draft.dart';
-import '../domain/recipe_ingredient.dart';
-import 'meal_recipe_repository.dart';
 import 'settings_repository.dart';
 
 /// Repository cài đặt và thông tin cá nhân kết nối Serverpod Endpoint ([UserProfileEndpoint], [FamilyGroupEndpoint]).
 class ServerpodSettingsRepository implements SettingsRepository {
   ServerpodSettingsRepository({
-    this.client,
-    this.mealRecipeRepository,
-    this.activeFamilyGroupIdProvider,
+    required this.client,
+    required this.activeFamilyGroupIdProvider,
   });
 
-  final Client? client;
-  final MealRecipeRepository? mealRecipeRepository;
+  final Client client;
   final UuidValue? Function()? activeFamilyGroupIdProvider;
 
-  Client get _client => client ?? app_client.client;
+  Client get _client => client;
 
   @override
   Future<Profile> getProfile() async {
@@ -119,98 +112,6 @@ class ServerpodSettingsRepository implements SettingsRepository {
     if (appUserId != null) {
       await _client.familyGroup.removeMember(groupId, appUserId);
     }
-  }
-
-  @override
-  Future<List<Recipe>> getRecipes() async {
-    if (mealRecipeRepository != null) {
-      return mealRecipeRepository!.listRecipes();
-    }
-    final recipes = await _client.mealRecipe.list();
-    return recipes
-        .map(
-          (r) => Recipe(
-            id: r.id.toString(),
-            name: 'Công thức #${r.id?.uuid.substring(0, 6) ?? ""}',
-            mealType: 'Món chính',
-            ingredients: r.ingredients
-                .map(
-                  (i) => RecipeIngredient(
-                    foodItemId: i.foodItem?.id?.uuid,
-                    name: i.foodItem?.name ?? 'Nguyên liệu',
-                    quantity: i.quantity,
-                    measuringUnitId: i.measuringUnit?.id?.uuid,
-                    unitName: i.measuringUnit?.name,
-                  ).displayLabel,
-                )
-                .toList(),
-            structuredIngredients: r.ingredients
-                .map(
-                  (i) => RecipeIngredient(
-                    foodItemId: i.foodItem?.id?.uuid,
-                    name: i.foodItem?.name ?? 'Nguyên liệu',
-                    quantity: i.quantity,
-                    measuringUnitId: i.measuringUnit?.id?.uuid,
-                    unitName: i.measuringUnit?.name,
-                  ),
-                )
-                .toList(),
-            instructions: r.step.map((s) => s.description ?? '').toList(),
-            prepTimeMinutes: 30,
-            servings: 4,
-          ),
-        )
-        .toList();
-  }
-
-  @override
-  Future<Recipe> getRecipe(String recipeId) async {
-    final r = await _client.mealRecipe.getById(UuidValue.fromString(recipeId));
-    return Recipe(
-      id: r.id.toString(),
-      name: 'Công thức #${r.id?.uuid.substring(0, 6) ?? ""}',
-      mealType: 'Món chính',
-      ingredients: r.ingredients
-          .map(
-            (i) => RecipeIngredient(
-              foodItemId: i.foodItem?.id?.uuid,
-              name: i.foodItem?.name ?? 'Nguyên liệu',
-              quantity: i.quantity,
-              measuringUnitId: i.measuringUnit?.id?.uuid,
-              unitName: i.measuringUnit?.name,
-            ).displayLabel,
-          )
-          .toList(),
-      structuredIngredients: r.ingredients
-          .map(
-            (i) => RecipeIngredient(
-              foodItemId: i.foodItem?.id?.uuid,
-              name: i.foodItem?.name ?? 'Nguyên liệu',
-              quantity: i.quantity,
-              measuringUnitId: i.measuringUnit?.id?.uuid,
-              unitName: i.measuringUnit?.name,
-            ),
-          )
-          .toList(),
-      instructions: r.step.map((s) => s.description ?? '').toList(),
-      prepTimeMinutes: 30,
-      servings: 4,
-    );
-  }
-
-  @override
-  Future<Recipe> addRecipe(RecipeDraft draft) async {
-    throw UnsupportedError('Tạo công thức cần cập nhật metadata.');
-  }
-
-  @override
-  Future<Recipe> updateRecipe(Recipe recipe) async {
-    throw UnsupportedError('Cập nhật công thức chưa được hỗ trợ.');
-  }
-
-  @override
-  Future<void> removeRecipe(String recipeId) async {
-    throw UnsupportedError('Xóa công thức chưa được hỗ trợ.');
   }
 
   String _initials(String name) {

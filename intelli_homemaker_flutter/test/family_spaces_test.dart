@@ -1,3 +1,4 @@
+import 'package:intelli_homemaker_flutter/features/stats/data/mock_stats_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/app/app_theme.dart';
@@ -79,6 +80,7 @@ void main() {
           mealPlanController: meals,
           tasksController: tasks,
           settingsController: settings,
+          statsRepository: MockStatsRepository(),
         ),
       ),
     );

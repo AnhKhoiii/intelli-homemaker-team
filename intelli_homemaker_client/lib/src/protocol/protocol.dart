@@ -44,9 +44,12 @@ import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'ai_consent.dart' as _iu2d20uv;
 import 'app_user.dart' as _i2j2xfrn;
+import 'assistant/ai_recipient.dart' as _is43byyd;
+import 'assistant/ai_recipient_kind.dart' as _izeac5yf;
 import 'assistant/assistant_action.dart' as _in2ghwd9;
 import 'assistant/assistant_action_type.dart' as _io7nk5kh;
 import 'assistant/assistant_chat_message.dart' as _iqvgdphr;
+import 'assistant/assistant_consent_view.dart' as _iejyy9vl;
 import 'assistant/assistant_conversation.dart' as _ikd6xdrt;
 import 'assistant/assistant_conversation_message.dart' as _iuvpphb6;
 import 'assistant/assistant_conversation_summary.dart' as _idbqptm8;
@@ -58,6 +61,7 @@ import 'assistant/assistant_reply.dart' as _i585l71o;
 import 'assistant/assistant_role.dart' as _i03wxav7;
 import 'assistant/assistant_settings.dart' as _ivjm7c6m;
 import 'assistant/assistant_settings_view.dart' as _inwh5fbi;
+import 'assistant/meal_dish_ref.dart' as _in8b4xe9;
 import 'assistant/meal_suggestion.dart' as _if2zbaus;
 import 'assistant/recipe_draft_proposal.dart' as _i5tcm7tl;
 import 'assistant_daily_usage.dart' as _iusxy8ri;
@@ -83,6 +87,10 @@ import 'fridge_food_monthly_stat.dart' as _i9t4qv5h;
 import 'fridge_Item.dart' as _i9vgydk0;
 import 'fridge_stat_entry.dart' as _ien4nokt;
 import 'fridge_transaction.dart' as _ix7hnkha;
+import 'meal_plan_change/meal_plan_change.dart' as _iejopa60;
+import 'meal_plan_change/meal_plan_change_error_code.dart' as _iabfhohr;
+import 'meal_plan_change/meal_plan_change_exception.dart' as _itk6lvw7;
+import 'meal_plan_change/meal_plan_change_result.dart' as _iduy61pc;
 import 'meal_plan_entry.dart' as _iecttyo8;
 import 'meal_recipe.dart' as _i4hta2am;
 import 'meal_recipe_bookmark.dart' as _ijuwyk0r;
@@ -91,9 +99,12 @@ import 'measuring_unit.dart' as _ildps4zx;
 import 'scheduled_notify_instance.dart' as _i17kiril;
 export 'ai_consent.dart';
 export 'app_user.dart';
+export 'assistant/ai_recipient.dart';
+export 'assistant/ai_recipient_kind.dart';
 export 'assistant/assistant_action.dart';
 export 'assistant/assistant_action_type.dart';
 export 'assistant/assistant_chat_message.dart';
+export 'assistant/assistant_consent_view.dart';
 export 'assistant/assistant_conversation.dart';
 export 'assistant/assistant_conversation_message.dart';
 export 'assistant/assistant_conversation_summary.dart';
@@ -105,6 +116,7 @@ export 'assistant/assistant_reply.dart';
 export 'assistant/assistant_role.dart';
 export 'assistant/assistant_settings.dart';
 export 'assistant/assistant_settings_view.dart';
+export 'assistant/meal_dish_ref.dart';
 export 'assistant/meal_suggestion.dart';
 export 'assistant/recipe_draft_proposal.dart';
 export 'assistant_daily_usage.dart';
@@ -130,6 +142,10 @@ export 'fridge_change/fridge_stock_option.dart';
 export 'fridge_food_monthly_stat.dart';
 export 'fridge_stat_entry.dart';
 export 'fridge_transaction.dart';
+export 'meal_plan_change/meal_plan_change.dart';
+export 'meal_plan_change/meal_plan_change_error_code.dart';
+export 'meal_plan_change/meal_plan_change_exception.dart';
+export 'meal_plan_change/meal_plan_change_result.dart';
 export 'meal_plan_entry.dart';
 export 'meal_recipe.dart';
 export 'meal_recipe_bookmark.dart';
@@ -178,6 +194,12 @@ class Protocol extends _isc.SerializationManager {
     if (t == _i2j2xfrn.AppUser) {
       return _i2j2xfrn.AppUser.fromJson(data) as T;
     }
+    if (t == _is43byyd.AiRecipient) {
+      return _is43byyd.AiRecipient.fromJson(data) as T;
+    }
+    if (t == _izeac5yf.AiRecipientKind) {
+      return _izeac5yf.AiRecipientKind.fromJson(data) as T;
+    }
     if (t == _in2ghwd9.AssistantAction) {
       return _in2ghwd9.AssistantAction.fromJson(data) as T;
     }
@@ -186,6 +208,9 @@ class Protocol extends _isc.SerializationManager {
     }
     if (t == _iqvgdphr.AssistantChatMessage) {
       return _iqvgdphr.AssistantChatMessage.fromJson(data) as T;
+    }
+    if (t == _iejyy9vl.AssistantConsentView) {
+      return _iejyy9vl.AssistantConsentView.fromJson(data) as T;
     }
     if (t == _ikd6xdrt.AssistantConversation) {
       return _ikd6xdrt.AssistantConversation.fromJson(data) as T;
@@ -219,6 +244,9 @@ class Protocol extends _isc.SerializationManager {
     }
     if (t == _inwh5fbi.AssistantSettingsView) {
       return _inwh5fbi.AssistantSettingsView.fromJson(data) as T;
+    }
+    if (t == _in8b4xe9.MealDishRef) {
+      return _in8b4xe9.MealDishRef.fromJson(data) as T;
     }
     if (t == _if2zbaus.MealSuggestion) {
       return _if2zbaus.MealSuggestion.fromJson(data) as T;
@@ -295,6 +323,18 @@ class Protocol extends _isc.SerializationManager {
     if (t == _ix7hnkha.FridgeTransaction) {
       return _ix7hnkha.FridgeTransaction.fromJson(data) as T;
     }
+    if (t == _iejopa60.MealPlanChange) {
+      return _iejopa60.MealPlanChange.fromJson(data) as T;
+    }
+    if (t == _iabfhohr.MealPlanChangeErrorCode) {
+      return _iabfhohr.MealPlanChangeErrorCode.fromJson(data) as T;
+    }
+    if (t == _itk6lvw7.MealPlanChangeException) {
+      return _itk6lvw7.MealPlanChangeException.fromJson(data) as T;
+    }
+    if (t == _iduy61pc.MealPlanChangeResult) {
+      return _iduy61pc.MealPlanChangeResult.fromJson(data) as T;
+    }
     if (t == _iecttyo8.MealPlanEntry) {
       return _iecttyo8.MealPlanEntry.fromJson(data) as T;
     }
@@ -319,6 +359,13 @@ class Protocol extends _isc.SerializationManager {
     if (t == _isc.getType<_i2j2xfrn.AppUser?>()) {
       return (data != null ? _i2j2xfrn.AppUser.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_is43byyd.AiRecipient?>()) {
+      return (data != null ? _is43byyd.AiRecipient.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_izeac5yf.AiRecipientKind?>()) {
+      return (data != null ? _izeac5yf.AiRecipientKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_in2ghwd9.AssistantAction?>()) {
       return (data != null ? _in2ghwd9.AssistantAction.fromJson(data) : null)
           as T;
@@ -332,6 +379,12 @@ class Protocol extends _isc.SerializationManager {
     if (t == _isc.getType<_iqvgdphr.AssistantChatMessage?>()) {
       return (data != null
               ? _iqvgdphr.AssistantChatMessage.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_iejyy9vl.AssistantConsentView?>()) {
+      return (data != null
+              ? _iejyy9vl.AssistantConsentView.fromJson(data)
               : null)
           as T;
     }
@@ -388,6 +441,9 @@ class Protocol extends _isc.SerializationManager {
               ? _inwh5fbi.AssistantSettingsView.fromJson(data)
               : null)
           as T;
+    }
+    if (t == _isc.getType<_in8b4xe9.MealDishRef?>()) {
+      return (data != null ? _in8b4xe9.MealDishRef.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_if2zbaus.MealSuggestion?>()) {
       return (data != null ? _if2zbaus.MealSuggestion.fromJson(data) : null)
@@ -498,6 +554,28 @@ class Protocol extends _isc.SerializationManager {
       return (data != null ? _ix7hnkha.FridgeTransaction.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_iejopa60.MealPlanChange?>()) {
+      return (data != null ? _iejopa60.MealPlanChange.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iabfhohr.MealPlanChangeErrorCode?>()) {
+      return (data != null
+              ? _iabfhohr.MealPlanChangeErrorCode.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_itk6lvw7.MealPlanChangeException?>()) {
+      return (data != null
+              ? _itk6lvw7.MealPlanChangeException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_iduy61pc.MealPlanChangeResult?>()) {
+      return (data != null
+              ? _iduy61pc.MealPlanChangeResult.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _isc.getType<_iecttyo8.MealPlanEntry?>()) {
       return (data != null ? _iecttyo8.MealPlanEntry.fromJson(data) : null)
           as T;
@@ -523,6 +601,15 @@ class Protocol extends _isc.SerializationManager {
               : null)
           as T;
     }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == _isc.getType<List<String>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<String>(e)).toList()
+              : null)
+          as T;
+    }
     if (t == List<_if2zbaus.MealSuggestion>) {
       return (data as List)
               .map((e) => deserialize<_if2zbaus.MealSuggestion>(e))
@@ -542,9 +629,6 @@ class Protocol extends _isc.SerializationManager {
               .map((e) => deserialize<_in2ghwd9.AssistantAction>(e))
               .toList()
           as T;
-    }
-    if (t == List<String>) {
-      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     if (t == List<_intjia2q.FoodItemInstance>) {
       return (data as List)
@@ -704,9 +788,12 @@ class Protocol extends _isc.SerializationManager {
     return switch (type) {
       _iu2d20uv.AiConsent => 'AiConsent',
       _i2j2xfrn.AppUser => 'AppUser',
+      _is43byyd.AiRecipient => 'AiRecipient',
+      _izeac5yf.AiRecipientKind => 'AiRecipientKind',
       _in2ghwd9.AssistantAction => 'AssistantAction',
       _io7nk5kh.AssistantActionType => 'AssistantActionType',
       _iqvgdphr.AssistantChatMessage => 'AssistantChatMessage',
+      _iejyy9vl.AssistantConsentView => 'AssistantConsentView',
       _ikd6xdrt.AssistantConversation => 'AssistantConversation',
       _iuvpphb6.AssistantConversationMessage => 'AssistantConversationMessage',
       _idbqptm8.AssistantConversationSummary => 'AssistantConversationSummary',
@@ -718,6 +805,7 @@ class Protocol extends _isc.SerializationManager {
       _i03wxav7.AssistantRole => 'AssistantRole',
       _ivjm7c6m.AssistantSettings => 'AssistantSettings',
       _inwh5fbi.AssistantSettingsView => 'AssistantSettingsView',
+      _in8b4xe9.MealDishRef => 'MealDishRef',
       _if2zbaus.MealSuggestion => 'MealSuggestion',
       _i5tcm7tl.RecipeDraftProposal => 'RecipeDraftProposal',
       _iusxy8ri.AssistantDailyUsage => 'AssistantDailyUsage',
@@ -743,6 +831,10 @@ class Protocol extends _isc.SerializationManager {
       _i9t4qv5h.FridgeFoodMonthlyStat => 'FridgeFoodMonthlyStat',
       _ien4nokt.FridgeStatEntry => 'FridgeStatEntry',
       _ix7hnkha.FridgeTransaction => 'FridgeTransaction',
+      _iejopa60.MealPlanChange => 'MealPlanChange',
+      _iabfhohr.MealPlanChangeErrorCode => 'MealPlanChangeErrorCode',
+      _itk6lvw7.MealPlanChangeException => 'MealPlanChangeException',
+      _iduy61pc.MealPlanChangeResult => 'MealPlanChangeResult',
       _iecttyo8.MealPlanEntry => 'MealPlanEntry',
       _i4hta2am.MealRecipe => 'MealRecipe',
       _ijuwyk0r.MealRecipeBookmark => 'MealRecipeBookmark',
@@ -770,12 +862,18 @@ class Protocol extends _isc.SerializationManager {
         return 'AiConsent';
       case _i2j2xfrn.AppUser():
         return 'AppUser';
+      case _is43byyd.AiRecipient():
+        return 'AiRecipient';
+      case _izeac5yf.AiRecipientKind():
+        return 'AiRecipientKind';
       case _in2ghwd9.AssistantAction():
         return 'AssistantAction';
       case _io7nk5kh.AssistantActionType():
         return 'AssistantActionType';
       case _iqvgdphr.AssistantChatMessage():
         return 'AssistantChatMessage';
+      case _iejyy9vl.AssistantConsentView():
+        return 'AssistantConsentView';
       case _ikd6xdrt.AssistantConversation():
         return 'AssistantConversation';
       case _iuvpphb6.AssistantConversationMessage():
@@ -798,6 +896,8 @@ class Protocol extends _isc.SerializationManager {
         return 'AssistantSettings';
       case _inwh5fbi.AssistantSettingsView():
         return 'AssistantSettingsView';
+      case _in8b4xe9.MealDishRef():
+        return 'MealDishRef';
       case _if2zbaus.MealSuggestion():
         return 'MealSuggestion';
       case _i5tcm7tl.RecipeDraftProposal():
@@ -848,6 +948,14 @@ class Protocol extends _isc.SerializationManager {
         return 'FridgeStatEntry';
       case _ix7hnkha.FridgeTransaction():
         return 'FridgeTransaction';
+      case _iejopa60.MealPlanChange():
+        return 'MealPlanChange';
+      case _iabfhohr.MealPlanChangeErrorCode():
+        return 'MealPlanChangeErrorCode';
+      case _itk6lvw7.MealPlanChangeException():
+        return 'MealPlanChangeException';
+      case _iduy61pc.MealPlanChangeResult():
+        return 'MealPlanChangeResult';
       case _iecttyo8.MealPlanEntry():
         return 'MealPlanEntry';
       case _i4hta2am.MealRecipe():
@@ -888,6 +996,12 @@ class Protocol extends _isc.SerializationManager {
     if (dataClassName == 'AppUser') {
       return deserialize<_i2j2xfrn.AppUser>(data['data']);
     }
+    if (dataClassName == 'AiRecipient') {
+      return deserialize<_is43byyd.AiRecipient>(data['data']);
+    }
+    if (dataClassName == 'AiRecipientKind') {
+      return deserialize<_izeac5yf.AiRecipientKind>(data['data']);
+    }
     if (dataClassName == 'AssistantAction') {
       return deserialize<_in2ghwd9.AssistantAction>(data['data']);
     }
@@ -896,6 +1010,9 @@ class Protocol extends _isc.SerializationManager {
     }
     if (dataClassName == 'AssistantChatMessage') {
       return deserialize<_iqvgdphr.AssistantChatMessage>(data['data']);
+    }
+    if (dataClassName == 'AssistantConsentView') {
+      return deserialize<_iejyy9vl.AssistantConsentView>(data['data']);
     }
     if (dataClassName == 'AssistantConversation') {
       return deserialize<_ikd6xdrt.AssistantConversation>(data['data']);
@@ -929,6 +1046,9 @@ class Protocol extends _isc.SerializationManager {
     }
     if (dataClassName == 'AssistantSettingsView') {
       return deserialize<_inwh5fbi.AssistantSettingsView>(data['data']);
+    }
+    if (dataClassName == 'MealDishRef') {
+      return deserialize<_in8b4xe9.MealDishRef>(data['data']);
     }
     if (dataClassName == 'MealSuggestion') {
       return deserialize<_if2zbaus.MealSuggestion>(data['data']);
@@ -1004,6 +1124,18 @@ class Protocol extends _isc.SerializationManager {
     }
     if (dataClassName == 'FridgeTransaction') {
       return deserialize<_ix7hnkha.FridgeTransaction>(data['data']);
+    }
+    if (dataClassName == 'MealPlanChange') {
+      return deserialize<_iejopa60.MealPlanChange>(data['data']);
+    }
+    if (dataClassName == 'MealPlanChangeErrorCode') {
+      return deserialize<_iabfhohr.MealPlanChangeErrorCode>(data['data']);
+    }
+    if (dataClassName == 'MealPlanChangeException') {
+      return deserialize<_itk6lvw7.MealPlanChangeException>(data['data']);
+    }
+    if (dataClassName == 'MealPlanChangeResult') {
+      return deserialize<_iduy61pc.MealPlanChangeResult>(data['data']);
     }
     if (dataClassName == 'MealPlanEntry') {
       return deserialize<_iecttyo8.MealPlanEntry>(data['data']);

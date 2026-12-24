@@ -1,10 +1,11 @@
 import 'dart:convert';
 
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
-import 'package:intelli_homemaker_server/src/services/assistant/assistant_service.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/meal_suggestion_service.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:test/test.dart';
+import 'support/assistant_parse.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_prompt_builder.dart';
 
 /// 10:00 ngày 05/12/2026 giờ Việt Nam.
 final now = DateTime.utc(2026, 12, 5, 3);
@@ -39,18 +40,17 @@ void main() {
     public: [],
   ), now);
 
-  List<AssistantAction> parse(List<Map<String, Object?>> actions) =>
-      AssistantService.parseReply(
-        jsonEncode({
-          'text': 'Mình đã chuẩn bị đề xuất.',
-          'allergyApplied': false,
-          'suggestions': [],
-          'actions': actions,
-        }),
-        candidates: candidates,
-        expiringSoon: const [],
-        now: now,
-      ).actions;
+  List<AssistantAction> parse(List<Map<String, Object?>> actions) => parseReply(
+    jsonEncode({
+      'text': 'Mình đã chuẩn bị đề xuất.',
+      'allergyApplied': false,
+      'suggestions': [],
+      'actions': actions,
+    }),
+    candidates: candidates,
+    expiringSoon: const [],
+    now: now,
+  ).actions;
 
   Map<String, Object?> action({
     String type = 'addToMealPlan',
@@ -143,7 +143,7 @@ void main() {
   });
 
   test('a reply without actions still parses', () {
-    final reply = AssistantService.parseReply(
+    final reply = parseReply(
       jsonEncode({
         'text': 'Chào bạn.',
         'allergyApplied': false,
@@ -158,7 +158,7 @@ void main() {
   });
 
   test('the prompt gives today as an ISO date with the weekday', () {
-    final prompt = AssistantService.buildSystemPrompt(const [], now);
+    final prompt = const AssistantPromptBuilder().build(const [], now);
 
     expect(prompt, contains('Hôm nay là thứ Bảy, mã ngày 2026-12-05.'));
   });

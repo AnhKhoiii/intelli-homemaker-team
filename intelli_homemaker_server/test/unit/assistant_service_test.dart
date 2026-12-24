@@ -3,10 +3,16 @@ import 'dart:convert';
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/ai_chat_client.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/assistant_context_loader.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/ask_deadline.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/assistant_limits.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/assistant_service.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/meal_suggestion_service.dart';
 import 'package:serverpod/serverpod.dart' show Session, Uuid, UuidValue;
 import 'package:test/test.dart';
+import 'support/assistant_parse.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_prompt_builder.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/context/context_fetch_request.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/context/assistant_context.dart';
 
 class _FakeSession implements Session {
   @override
@@ -15,6 +21,11 @@ class _FakeSession implements Session {
 
 class _QueuedAiClient implements AiChatClient {
   _QueuedAiClient(this.responses);
+
+  final List<Duration> timeouts = [];
+
+  /// Chạy khi một lượt gọi tới nơi, để test đẩy đồng hồ giả đi tiếp.
+  void Function()? onCall;
 
   final List<AiChatResult> responses;
   final List<String> systems = [];
@@ -25,9 +36,12 @@ class _QueuedAiClient implements AiChatClient {
   Future<AiChatResult> complete({
     required String system,
     required List<AssistantChatMessage> messages,
+    required Duration timeout,
     Map<String, Object?>? responseSchema,
   }) async {
     calls++;
+    timeouts.add(timeout);
+    onCall?.call();
     systems.add(system);
     schemas.add(responseSchema);
     return responses[calls - 1];
@@ -79,6 +93,8 @@ void main() {
     scaleFactor: 1,
   );
 
+  AiChatClient? aiClient;
+
   AssistantContextBundle makeLargeFridgeBundle(int count) {
     final all = [
       for (var i = 1; i <= count; i++)
@@ -119,11 +135,292 @@ void main() {
       unitLoader: (_) async => [unit],
       catalogLoader: (_) async => const [],
       clock: () => now,
+      clients: (_) => aiClient,
     );
   }
 
   tearDown(() {
-    AssistantService.clientFactory = AssistantService.defaultClientFactory;
+    aiClient = null;
+  });
+
+  AiChatResult fetchRound() => AiChatResult(
+    text: jsonEncode({
+      'text': '',
+      'allergyApplied': false,
+      'suggestions': [],
+      'fridgeChanges': [],
+      'cookedRecipeRef': null,
+      'actions': [],
+      'fetchContext': [
+        {'kind': 'fullFridge'},
+      ],
+    }),
+    stopReason: AiStopReason.completed,
+  );
+
+  AiChatResult finalRound() => AiChatResult(
+    text: jsonEncode({
+      'text': 'Xong rồi nhé.',
+      'allergyApplied': false,
+      'suggestions': [],
+      'fridgeChanges': [],
+      'cookedRecipeRef': null,
+      'actions': [],
+    }),
+    stopReason: AiStopReason.completed,
+  );
+
+  Future<AssistantReply> answerWith(
+    _QueuedAiClient client,
+    AskDeadline deadline,
+  ) {
+    aiClient = client;
+    return buildService(makeLargeFridgeBundle(3), null).answer(
+      _FakeSession(),
+      appUserId: 1,
+      familyGroupId: familyId,
+      conversation: [
+        AssistantChatMessage(role: AssistantRole.user, text: 'hỏi'),
+      ],
+      metrics: AssistantMetrics(),
+      deadline: deadline,
+    );
+  }
+
+  test('AC-5: round 1 uses 40 seconds then round 2 gets the last 10', () async {
+    var clock = DateTime.utc(2026, 12, 16);
+    final client = _QueuedAiClient([fetchRound(), finalRound()]);
+    client.onCall = () {
+      if (client.calls == 1) clock = clock.add(const Duration(seconds: 40));
+    };
+
+    await answerWith(client, AskDeadline(clock: () => clock));
+
+    expect(client.timeouts, [
+      AssistantLimits.askBudget,
+      const Duration(seconds: 10),
+    ]);
+  });
+
+  test(
+    'AC-5: under 3 seconds left then round 2 is not sent and the ask fails',
+    () async {
+      var clock = DateTime.utc(2026, 12, 16);
+      final client = _QueuedAiClient([fetchRound(), finalRound()]);
+      client.onCall = () {
+        if (client.calls == 1) clock = clock.add(const Duration(seconds: 48));
+      };
+
+      await expectLater(
+        answerWith(client, AskDeadline(clock: () => clock)),
+        throwsA(
+          isA<AiUnavailableError>().having(
+            (e) => e.reason,
+            'reason',
+            'timeout',
+          ),
+        ),
+      );
+      expect(client.calls, 1);
+    },
+  );
+
+  AiChatResult replyWith(String text, List<Map<String, Object?>> actions) =>
+      AiChatResult(
+        text: jsonEncode({
+          'text': text,
+          'allergyApplied': false,
+          'suggestions': [],
+          'fridgeChanges': [],
+          'cookedRecipeRef': null,
+          'actions': actions,
+          'fetchContext': <Object?>[],
+        }),
+        stopReason: AiStopReason.completed,
+      );
+
+  Map<String, Object?> badAction() => {
+    'type': 'deleteTask',
+    'ref': null,
+    'targetRef': 'T99',
+    'name': '',
+    'title': null,
+    'description': null,
+    'missing': <String>[],
+    'date': '',
+    'mealType': '',
+    'isCompleted': null,
+  };
+
+  group('AC-14: a swap in a meal with several dishes', () {
+    // AI luôn điền `targetDish`, kể cả khi người dùng không nói món nào.
+    Future<AssistantReply> swap(
+      List<AssistantChatMessage> conversation, {
+      String targetDish = 'Canh chua',
+      String name = 'Phở bò',
+      List<String> dishes = const ['Canh chua', 'Cá kho'],
+    }) {
+      aiClient = _QueuedAiClient([
+        replyWith('Đã chuẩn bị đề xuất.', [
+          {
+            ...badAction(),
+            'type': 'updateMealPlan',
+            'targetRef': 'M1',
+            'targetDish': targetDish,
+            'name': name,
+          },
+        ]),
+      ]);
+      final bundle = makeLargeFridgeBundle(0).copyWith(
+        allowUnsavedMealPlan: true,
+        mealPlans: [
+          IndexedMealPlan(
+            ref: 'M1',
+            entry: MealPlanEntry(
+              id: const Uuid().v7obj(),
+              familyGroupId: familyId,
+              description: 'lunch',
+              scheduledAt: DateTime.utc(2026, 12, 6, 5),
+              meals: [
+                for (final dish in dishes)
+                  MealRecipe(name: dish, ingredients: [], step: []),
+              ],
+            ),
+          ),
+        ],
+      );
+      return buildService(bundle, null).answer(
+        _FakeSession(),
+        appUserId: 1,
+        familyGroupId: familyId,
+        conversation: conversation,
+        metrics: AssistantMetrics(),
+      );
+    }
+
+    AssistantChatMessage user(String text) =>
+        AssistantChatMessage(role: AssistantRole.user, text: text);
+    AssistantChatMessage assistant(String text) =>
+        AssistantChatMessage(role: AssistantRole.assistant, text: text);
+
+    // Ba câu đầu là câu thật đã làm Gemini tự chọn món.
+    for (final (message, target, name) in [
+      ('Đổi món ở bữa trưa ngày mai thành Phở bò', 'Canh chua', 'Phở bò'),
+      ('Trưa mai thay bằng bún chả nhé', 'Canh chua', 'Bún chả'),
+      ('Mình muốn đổi một món trưa mai sang gà kho', 'Cá kho', 'gà kho'),
+      ('Bỏ cả món trưa mai, thay bằng phở', 'Cá kho', 'Phở'),
+    ]) {
+      test('"$message" names no dish so there is no card', () async {
+        final reply = await swap(
+          [user(message)],
+          targetDish: target,
+          name: name,
+        );
+
+        expect(reply.actions, isEmpty);
+        expect(reply.text, endsWith(AssistantService.noProposalNote));
+      });
+    }
+
+    for (final (message, target, name) in [
+      ('Đổi canh chua trưa mai thành phở bò', 'Canh chua', 'Phở bò'),
+      ('doi canh chua trua mai thanh pho bo', 'Canh chua', 'Phở bò'),
+      ('Đổi món canh trưa mai sang phở bò', 'Canh chua', 'Phở bò'),
+      ('Đổi cá kho trưa mai sang gà kho', 'Cá kho', 'Gà kho'),
+      ('Đổi cá kho thành cá kho tộ', 'Cá kho', 'Cá kho tộ'),
+    ]) {
+      test('"$message" names the dish so the card stays', () async {
+        final reply = await swap(
+          [user(message)],
+          targetDish: target,
+          name: name,
+        );
+
+        expect(reply.actions.single.targetDish?.name, target);
+      });
+    }
+
+    test('the dish may come from an earlier message of the user', () async {
+      final reply = await swap([
+        user('Đổi canh chua trưa mai'),
+        assistant('Bạn muốn đổi sang món nào?'),
+        user('Phở bò'),
+      ]);
+
+      expect(reply.actions, hasLength(1));
+    });
+
+    test('a dish only the assistant listed was not chosen', () async {
+      final reply = await swap([
+        user('Trưa mai ăn gì?'),
+        assistant('Trưa mai có Canh chua và Cá kho.'),
+        user('Đổi sang phở bò'),
+      ]);
+
+      expect(reply.actions, isEmpty);
+    });
+
+    test('a meal with one dish needs no name', () async {
+      final reply = await swap(
+        [user('Đổi món trưa mai thành Phở bò')],
+        dishes: ['Canh chua'],
+      );
+
+      expect(reply.actions, hasLength(1));
+    });
+  });
+
+  test('AC-9: every action dropped adds one line saying so', () async {
+    final metrics = AssistantMetrics();
+    aiClient = _QueuedAiClient([
+      replyWith('Mình xóa việc đó nhé.', [badAction()]),
+    ]);
+
+    final reply = await buildService(makeLargeFridgeBundle(3), null).answer(
+      _FakeSession(),
+      appUserId: 1,
+      familyGroupId: familyId,
+      conversation: [AssistantChatMessage(role: AssistantRole.user, text: 'x')],
+      metrics: metrics,
+    );
+
+    expect(reply.actions, isEmpty);
+    expect(
+      reply.text,
+      'Mình xóa việc đó nhé.\n${AssistantService.noProposalNote}',
+    );
+    expect(metrics.actionsDropped, 1);
+  });
+
+  test('AC-9: nothing dropped means no extra line', () async {
+    aiClient = _QueuedAiClient([replyWith('Chào bạn.', [])]);
+
+    final reply = await buildService(makeLargeFridgeBundle(3), null).answer(
+      _FakeSession(),
+      appUserId: 1,
+      familyGroupId: familyId,
+      conversation: [AssistantChatMessage(role: AssistantRole.user, text: 'x')],
+      metrics: AssistantMetrics(),
+    );
+
+    expect(reply.text, 'Chào bạn.');
+  });
+
+  test('AC-9: a long reply still ends within 2000 characters', () async {
+    aiClient = _QueuedAiClient([
+      replyWith('a' * 2000, [badAction()]),
+    ]);
+
+    final reply = await buildService(makeLargeFridgeBundle(3), null).answer(
+      _FakeSession(),
+      appUserId: 1,
+      familyGroupId: familyId,
+      conversation: [AssistantChatMessage(role: AssistantRole.user, text: 'x')],
+      metrics: AssistantMetrics(),
+    );
+
+    expect(reply.text.runes.length, AssistantLimits.maxReplyLength);
+    expect(reply.text, endsWith(AssistantService.noProposalNote));
   });
 
   test(
@@ -161,7 +458,7 @@ void main() {
           outputTokens: 25,
         ),
       ]);
-      AssistantService.clientFactory = (_) => client;
+      aiClient = client;
       final bundle = makeLargeFridgeBundle(205);
       late _StubContextLoader loader;
       final service = buildService(
@@ -185,8 +482,8 @@ void main() {
 
       expect(client.calls, 2);
       expect(loader.requestedWith?.single.kind, ContextFetchKind.fullFridge);
-      expect(client.schemas[0], AssistantService.responseSchemaWithFetch);
-      expect(client.schemas[1], AssistantService.responseSchemaFinal);
+      expect(client.schemas[0], responseSchema.withFetch);
+      expect(client.schemas[1], responseSchema.finalRound);
       expect(
         (client.schemas[1]!['properties'] as Map).containsKey('fetchContext'),
         isFalse,
@@ -254,7 +551,7 @@ void main() {
           stopReason: AiStopReason.completed,
         ),
       ]);
-      AssistantService.clientFactory = (_) => client;
+      aiClient = client;
       final service = buildService(makeLargeFridgeBundle(205), null);
       final metrics = AssistantMetrics();
 
@@ -303,7 +600,7 @@ void main() {
             outputTokens: 8,
           ),
         ]);
-        AssistantService.clientFactory = (_) => client;
+        aiClient = client;
         final service = buildService(makeLargeFridgeBundle(1), null);
         final metrics = AssistantMetrics();
 
@@ -388,7 +685,7 @@ void main() {
     List<AssistantAction> parseActions(
       List<Map<String, Object?>> actions, {
       bool allowUnsavedMealPlan = false,
-    }) => AssistantService.parseReply(
+    }) => parseReply(
       jsonEncode({
         'text': 'Mình đã chuẩn bị đề xuất.',
         'allergyApplied': false,
@@ -487,8 +784,10 @@ void main() {
       expect(updated.single.type, AssistantActionType.updateMealPlan);
       expect(updated.single.targetId, mealPlanId);
       expect(updated.single.targetLabel, contains('Canh cá'));
-      expect(updated.single.date, '2026-12-06');
+      // Không đổi ngày thì `date` rỗng, không chép lại ngày cũ.
+      expect(updated.single.date, '');
       expect(updated.single.mealType, 'snack');
+      expect(updated.single.targetDish, isNull);
 
       final deleted = parseActions([
         {
@@ -687,6 +986,96 @@ void main() {
       expect(actions[1].targetLabel, 'Lau bếp');
     });
 
+    test('deleteMealPlan label uses "bữa ăn" for odd or empty meal slots', () {
+      final oddPlans = [
+        for (final (i, slot) in <String?>['brunch', null, '  '].indexed)
+          IndexedMealPlan(
+            ref: 'M${i + 1}',
+            entry: MealPlanEntry(
+              id: const Uuid().v7obj(),
+              familyGroupId: familyId,
+              description: slot,
+              scheduledAt: DateTime.utc(2026, 12, 6, 5),
+              meals: [recipe],
+            ),
+          ),
+      ];
+      final reply = parseReply(
+        jsonEncode({
+          'text': 'ok',
+          'allergyApplied': false,
+          'suggestions': [],
+          'actions': [
+            for (final ref in ['M1', 'M2', 'M3'])
+              {
+                'type': 'deleteMealPlan',
+                'ref': null,
+                'targetRef': ref,
+                'name': '',
+                'title': null,
+                'description': null,
+                'missing': <String>[],
+                'date': '',
+                'mealType': '',
+                'isCompleted': null,
+              },
+          ],
+        }),
+        candidates: candidates,
+        expiringSoon: const [],
+        now: now,
+        mealPlans: oddPlans,
+      );
+
+      expect(reply.actions.map((a) => a.targetLabel), [
+        '06/12/2026 - bữa ăn: Canh cá',
+        '06/12/2026 - bữa ăn: Canh cá',
+        '06/12/2026 - bữa ăn: Canh cá',
+      ]);
+    });
+
+    test('actions with the same key are deduplicated and capped at 3', () {
+      Map<String, Object?> task(String ref) => {
+        'type': 'deleteTask',
+        'ref': null,
+        'targetRef': ref,
+        'name': '',
+        'title': null,
+        'description': null,
+        'missing': <String>[],
+        'date': '',
+        'mealType': '',
+        'isCompleted': null,
+      };
+      final reply = parseReply(
+        jsonEncode({
+          'text': 'ok',
+          'allergyApplied': false,
+          'suggestions': [],
+          'actions': [
+            task('T1'),
+            task('T1'),
+            {...task('M1'), 'type': 'deleteMealPlan'},
+            {...task('M1'), 'type': 'deleteMealPlan'},
+            {...task('T1'), 'type': 'updateTask', 'title': 'Mới'},
+            {...task('T1'), 'type': 'updateTask', 'description': 'Khác'},
+          ],
+        }),
+        candidates: candidates,
+        expiringSoon: const [],
+        now: now,
+        mealPlans: mealPlans,
+        tasks: tasks,
+      );
+
+      expect(reply.actions, hasLength(3));
+      expect(reply.actions.map((a) => a.type), [
+        AssistantActionType.deleteTask,
+        AssistantActionType.deleteMealPlan,
+        AssistantActionType.updateTask,
+      ]);
+    });
+
     test('answer passes allowUnsavedMealPlan, mealPlans, tasks and resolves '
         'missing items on updateTask', () async {
       final client = _QueuedAiClient([
@@ -720,7 +1109,7 @@ void main() {
                 'missing': ['Cà chua'],
                 'date': '',
                 'mealType': '',
-                'isCompleted': false,
+                'isCompleted': true,
               },
             ],
             'fetchContext': <Object?>[],
@@ -728,7 +1117,7 @@ void main() {
           stopReason: AiStopReason.completed,
         ),
       ]);
-      AssistantService.clientFactory = (_) => client;
+      aiClient = client;
       final bundle = AssistantContextBundle(
         allFridgeItems: const [],
         promptFridgeItems: const [],
@@ -748,6 +1137,7 @@ void main() {
         unitLoader: (_) async => [unit],
         catalogLoader: (_) async => [tomato],
         clock: () => now,
+        clients: (_) => aiClient,
       );
 
       final reply = await service.answer(
@@ -766,7 +1156,7 @@ void main() {
       expect(reply.actions, hasLength(2));
       expect(reply.actions[0].isUnsavedMeal, isTrue);
       expect(reply.actions[0].mealType, 'snack');
-      expect(reply.actions[1].isCompleted, isFalse);
+      expect(reply.actions[1].isCompleted, isTrue);
       expect(reply.actions[1].meal.missingItems.single.foodItem?.id, tomato.id);
     });
   });
@@ -854,7 +1244,7 @@ void main() {
 
     test('prompt marks [có quyền sửa/xóa] only for recipes owned by '
         'currentAppUserId', () {
-      final prompt = AssistantService.buildSystemPrompt(
+      final prompt = const AssistantPromptBuilder().build(
         const [],
         now,
         candidates: candidates,
@@ -920,7 +1310,7 @@ void main() {
           stopReason: AiStopReason.completed,
         ),
       ]);
-      AssistantService.clientFactory = (_) => client;
+      aiClient = client;
       final bundle = AssistantContextBundle(
         allFridgeItems: const [],
         promptFridgeItems: const [],
@@ -940,6 +1330,7 @@ void main() {
         unitLoader: (_) async => [unitG, unitQua],
         catalogLoader: (_) async => [chicken, tomato, garlic],
         clock: () => now,
+        clients: (_) => aiClient,
       );
 
       final reply = await service.answer(
@@ -986,7 +1377,7 @@ void main() {
       final r1 = candidates.firstWhere((c) => c.recipe.id == otherRecipe.id);
       final r2 = candidates.firstWhere((c) => c.recipe.id == ownRecipe.id);
 
-      final reply = AssistantService.parseReply(
+      final reply = parseReply(
         jsonEncode({
           'text': 'Mình đã chuẩn bị đề xuất.',
           'allergyApplied': false,
@@ -1105,7 +1496,7 @@ void main() {
     });
 
     test('createRecipe sanitizes bounds and drops empty draft name', () {
-      final reply = AssistantService.parseReply(
+      final reply = parseReply(
         jsonEncode({
           'text': 'Đã chuẩn bị.',
           'allergyApplied': false,
@@ -1200,7 +1591,7 @@ void main() {
       final added = extended.firstWhere((c) => c.recipe.id == extraOwn.id);
       expect(added.isEditable, isTrue);
 
-      final reply = AssistantService.parseReply(
+      final reply = parseReply(
         jsonEncode({
           'text': 'Đã chuẩn bị cập nhật.',
           'allergyApplied': false,
@@ -1248,8 +1639,8 @@ void main() {
 
     test('responseSchema includes all 10 action types and recipeDraft', () {
       for (final schema in [
-        AssistantService.responseSchemaFinal,
-        AssistantService.responseSchemaWithFetch,
+        responseSchema.finalRound,
+        responseSchema.withFetch,
       ]) {
         final props = schema['properties'] as Map<String, Object?>;
         final actions = props['actions'] as Map<String, Object?>;

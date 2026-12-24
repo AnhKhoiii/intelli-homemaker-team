@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../settings/application/recipes_controller.dart';
-import '../../settings/domain/recipe.dart';
-import '../../settings/presentation/recipe_detail_screen.dart';
-import '../../settings/presentation/widgets/recipe_card.dart';
-import '../../settings/presentation/widgets/recipe_form.dart';
+import '../../recipes/application/recipes_controller.dart';
+import '../../recipes/domain/recipe.dart';
+import '../../recipes/presentation/recipe_detail_screen.dart';
+import '../../recipes/presentation/widgets/recipe_card.dart';
+import '../../recipes/presentation/widgets/recipe_form.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_tokens.dart';
 import '../../../shared/widgets/user_avatar.dart';
@@ -36,7 +36,8 @@ class _RecipeLibraryScreenState extends State<RecipeLibraryScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => RecipeForm(
         loadIngredientOptions: widget.recipesController.loadIngredientOptions,
-        requireCatalogSelection: widget.recipesController.isUsingServerpod,
+        requireCatalogSelection:
+            widget.recipesController.requiresCatalogSelection,
         onClose: () => Navigator.pop(sheetContext),
         onSave: (draft) async {
           try {

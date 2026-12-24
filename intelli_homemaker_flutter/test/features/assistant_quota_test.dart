@@ -7,7 +7,8 @@ import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant
 import 'package:intelli_homemaker_flutter/features/assistant/domain/assistant_failure.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/chat_message.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/quota_status.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
+import '../support/assistant_controllers.dart';
+import '../support/assistant_chat_harness.dart';
 
 class _Repository extends MockAssistantRepository {
   _Repository() : super(consented: true);
@@ -53,7 +54,7 @@ void main() {
 
   setUp(() {
     repository = _Repository();
-    controller = AssistantController(repository: repository);
+    controller = assistantControllerFor(repository);
   });
 
   test('AC-8 quota follows each answer', () async {
@@ -139,7 +140,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: AssistantChatScreen(repository: repository, onGoToFamily: () {}),
+        home: buildAssistantChat(repository: repository, onGoToFamily: () {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -165,7 +166,7 @@ void main() {
   testWidgets('AC-11 returning to the app reloads the quota', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: AssistantChatScreen(repository: repository, onGoToFamily: () {}),
+        home: buildAssistantChat(repository: repository, onGoToFamily: () {}),
       ),
     );
     await tester.pumpAndSettle();

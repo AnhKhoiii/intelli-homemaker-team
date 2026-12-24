@@ -1,8 +1,11 @@
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
-import 'package:intelli_homemaker_server/src/services/assistant/assistant_context_loader.dart';
-import 'package:intelli_homemaker_server/src/services/assistant/assistant_service.dart';
 import 'package:serverpod/serverpod.dart' show Uuid;
 import 'package:test/test.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_prompt_builder.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_context_formatter.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/assistant_text.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/context/context_fetch_request.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/context/assistant_context.dart';
 
 void main() {
   // 10:00 ngày 05/12/2026 giờ Việt Nam.
@@ -42,7 +45,7 @@ void main() {
           ),
         ];
 
-        final text = AssistantContextLoader.formatMealPlans(mealPlans);
+        final text = AssistantContextFormatter.mealPlans(mealPlans);
 
         expect(text, contains('M1. 2026-12-06 (06/12/2026)'));
         expect(text, contains('bữa tối'));
@@ -79,14 +82,14 @@ void main() {
               createById: 88,
               dueDate: DateTime.utc(2026, 12, 6, 5),
             ),
-            cleanDescription: AssistantContextLoader.cleanTaskDescription(
+            cleanDescription: cleanTaskDescription(
               '[PERSONAL] [DONE] Mua dứa và hành lá',
             ),
             isCompleted: true,
           ),
         ];
 
-        final text = AssistantContextLoader.formatTasks(tasks);
+        final text = AssistantContextFormatter.tasks(tasks);
 
         expect(text, contains('T1. [đã xong] Đi chợ sáng'));
         expect(text, contains('hạn 2026-12-06'));
@@ -115,7 +118,7 @@ void main() {
         ),
       ];
 
-      final text = AssistantContextLoader.formatMonthlyStats(stats);
+      final text = AssistantContextFormatter.monthlyStats(stats);
 
       expect(text, contains('Thịt heo (kg)'));
       expect(text, contains('đầu kỳ 1'));
@@ -201,7 +204,7 @@ void main() {
           allowUnsavedMealPlan: true,
         );
 
-        final prompt = AssistantService.buildSystemPrompt(
+        final prompt = const AssistantPromptBuilder().build(
           bundle.promptFridgeItems,
           now,
           bundle: bundle,
@@ -223,7 +226,7 @@ void main() {
 
   group('AssistantContextLoader.parseFetchRequests', () {
     test('limits to at most 2 valid requests and skips malformed entries', () {
-      final parsed = AssistantContextLoader.parseFetchRequests([
+      final parsed = parseFetchRequests([
         'not-a-map',
         {'kind': 'unknownKind'},
         {'kind': 'fullFridge'},
@@ -238,7 +241,7 @@ void main() {
     });
 
     test('clamps mealPlanRange over 60 days and skips invalid ranges', () {
-      final parsed = AssistantContextLoader.parseFetchRequests([
+      final parsed = parseFetchRequests([
         // > 60 ngày -> cắt còn 60 ngày từ fromDate.
         {
           'kind': 'mealPlanRange',
@@ -266,7 +269,7 @@ void main() {
     });
 
     test('ignores monthlyStats outside 24 months or in the future', () {
-      final parsed = AssistantContextLoader.parseFetchRequests([
+      final parsed = parseFetchRequests([
         // Ngoài 24 tháng (2024-11 so với 2026-12 là 25 tháng).
         {'kind': 'monthlyStats', 'year': 2024, 'month': 11},
         // Tương lai.

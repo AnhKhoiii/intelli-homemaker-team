@@ -6,7 +6,7 @@ import '../../settings/presentation/widgets/family_member_form.dart';
 import '../../settings/presentation/widgets/family_member_list.dart';
 import '../application/family_spaces_controller.dart';
 import '../domain/family_group_member.dart';
-import '../../../screens/component/share_delete_dialog.dart';
+import '../../../shared/widgets/share_delete_dialog.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_tokens.dart';
 import '../../../shared/widgets/user_avatar.dart';

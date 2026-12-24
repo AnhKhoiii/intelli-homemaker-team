@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart';
+import 'package:intelli_homemaker_flutter/features/tasks/data/family_task_mapper.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/data/mock_task_repository.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/data/serverpod_task_repository.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/domain/task_draft.dart';
@@ -50,25 +51,21 @@ class _FakeClient extends Fake implements Client {
 }
 
 DateTime? _mapDueDate(DateTime? fromServer) {
-  final repository = ServerpodTaskRepository(
-    activeFamilyGroupIdProvider: () => null,
-  );
-  return repository
-      .mapProtocolTask(
-        FamilyTask(
-          id: _taskId,
-          familyGroupId: _familyId,
-          name: 'Đi chợ',
-          items: const [],
-          assignedToId: 1,
-          createById: 1,
-          dueDate: fromServer,
-        ),
-      )
-      .dueDate;
+  return taskItemFromProtocol(
+    FamilyTask(
+      id: _taskId,
+      familyGroupId: _familyId,
+      name: 'Đi chợ',
+      items: const [],
+      assignedToId: 1,
+      createById: 1,
+      dueDate: fromServer,
+    ),
+  ).dueDate;
 }
 
 void main() {
+  quantityRoundTripTests();
   // Cùng quy ước với hạn dùng trong tủ: chọn theo giờ máy, server trả UTC.
   test('keeps the due date the user picked', () {
     final picked = DateTime(2026, 12, 5);
@@ -199,5 +196,34 @@ void main() {
         expect(updated.description, created.description);
       },
     );
+  });
+}
+
+void quantityRoundTripTests() {
+  test('sends quantity and unit to the server and reads them back', () async {
+    final tasks = _FakeFamilyTaskEndpoint();
+    final repository = ServerpodTaskRepository(
+      client: _FakeClient(
+        _FakeFamilyGroupEndpoint([
+          FamilyGroupAppUser(familyGroupId: _familyId, appUserId: 7),
+        ]),
+        tasks,
+      ),
+      activeFamilyGroupIdProvider: () => _familyId,
+    );
+
+    final created = await repository.addTask(
+      const TaskDraft(
+        title: 'Mua gạo',
+        scope: TaskScope.family,
+        quantity: 2.5,
+        unit: 'kg',
+      ),
+    );
+
+    expect(tasks.created!.quantity, 2.5);
+    expect(tasks.created!.unitName, 'kg');
+    expect(created.quantity, 2.5);
+    expect(created.unit, 'kg');
   });
 }

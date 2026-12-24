@@ -4,10 +4,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/ai_chat_client.dart';
-import 'package:intelli_homemaker_server/src/services/assistant/assistant_service.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/ai_client_factory.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/gemini_chat_client.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/openai_chat_client.dart';
 import 'package:test/test.dart';
+import 'support/assistant_parse.dart';
 
 http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
@@ -47,6 +48,7 @@ void main() {
 
   Future<AiChatResult> ask(OpenAiChatClient client) => client.complete(
     system: 'dặn dò',
+    timeout: const Duration(seconds: 30),
     messages: [
       AssistantChatMessage(role: AssistantRole.user, text: 'a'),
       AssistantChatMessage(role: AssistantRole.assistant, text: 'b'),
@@ -86,8 +88,9 @@ void main() {
   test('normalizes AssistantService responseSchema for strict mode', () async {
     await clientReturning([jsonResponse(answer('{}'))]).complete(
       system: 'dặn dò',
+      timeout: const Duration(seconds: 30),
       messages: [AssistantChatMessage(role: AssistantRole.user, text: 'a')],
-      responseSchema: AssistantService.responseSchemaWithFetch,
+      responseSchema: responseSchema.withFetch,
     );
 
     final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
@@ -242,19 +245,19 @@ void main() {
     expect(requests, hasLength(1));
   });
 
-  group('AssistantService.clientFromPasswords', () {
+  group('AiClientFactory.fromPasswords', () {
     test('defaults to GeminiChatClient', () {
-      final client = AssistantService.clientFromPasswords({
+      final client = AiClientFactory.fromPasswords({
         'geminiApiKey': 'g-key',
       });
       expect(client, isA<GeminiChatClient>());
-      expect((client as GeminiChatClient).model, AssistantService.modelId);
+      expect((client as GeminiChatClient).model, AiClientFactory.geminiModelId);
     });
 
     test(
       'selects OpenAiChatClient with gpt-6-luna when aiProvider is codex',
       () {
-        final client = AssistantService.clientFromPasswords({
+        final client = AiClientFactory.fromPasswords({
           'aiProvider': 'codex',
           'codexApiKey': 'sk-test',
         });
@@ -266,7 +269,7 @@ void main() {
     );
 
     test('supports custom model, baseUrl and openaiApiKey fallback', () {
-      final client = AssistantService.clientFromPasswords({
+      final client = AiClientFactory.fromPasswords({
         'aiProvider': 'openai',
         'openaiApiKey': 'sk-test',
         'codexModel': 'gpt-6-luna',
@@ -284,7 +287,7 @@ void main() {
     });
 
     test('returns null when codex key is missing', () {
-      final client = AssistantService.clientFromPasswords({
+      final client = AiClientFactory.fromPasswords({
         'aiProvider': 'codex',
         'geminiApiKey': 'g-key',
       });

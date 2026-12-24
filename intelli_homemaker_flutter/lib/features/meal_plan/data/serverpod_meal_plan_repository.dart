@@ -1,7 +1,6 @@
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
     as protocol;
 
-import '../../../client.dart' as app_client;
 import '../../../shared/utils/catalog_fetch_helper.dart';
 import '../domain/meal_dish.dart';
 import '../domain/meal_type.dart';
@@ -11,14 +10,14 @@ import 'meal_plan_repository.dart';
 /// Repository kế hoạch bữa ăn kết nối Serverpod Endpoint ([MealPlanEntryEndpoint]).
 class ServerpodMealPlanRepository implements MealPlanRepository {
   ServerpodMealPlanRepository({
-    this.client,
-    this.activeFamilyGroupIdProvider,
+    required this.client,
+    required this.activeFamilyGroupIdProvider,
   });
 
-  final protocol.Client? client;
+  final protocol.Client client;
   final protocol.UuidValue? Function()? activeFamilyGroupIdProvider;
 
-  protocol.Client get _client => client ?? app_client.client;
+  protocol.Client get _client => client;
 
   final Set<String> _validRecipeIds = {};
   final Map<String, String> _dishNameById = {};

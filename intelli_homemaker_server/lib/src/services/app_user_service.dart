@@ -184,4 +184,22 @@ class AppUserService {
       );
     }
   }
+
+  /// Tự xóa tài khoản của chính người dùng đang đăng nhập.
+  Future<void> deleteSelf(Session session, UuidValue authUserId) async {
+    try {
+      await AuthServices.instance.authUsers.delete(
+        session,
+        authUserId: authUserId,
+      );
+    } on DatabaseException catch (e) {
+      session.log(
+        'Không thể xóa tài khoản $authUserId: $e',
+        level: LogLevel.warning,
+      );
+      throw const ConflictException(
+        'Không thể xóa tài khoản do đang là trưởng nhóm gia đình hoặc có dữ liệu liên kết.',
+      );
+    }
+  }
 }

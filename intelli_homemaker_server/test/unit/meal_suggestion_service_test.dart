@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_instructions.dart';
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
-import 'package:intelli_homemaker_server/src/services/assistant/assistant_service.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/meal_suggestion_service.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:test/test.dart';
+import 'support/assistant_parse.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_prompt_builder.dart';
 
 final today = DateTime.utc(2026, 12, 5);
 
@@ -196,10 +198,12 @@ void main() {
   // Khóa phần lời nhắc. Việc mô hình có chọn thẻ hay không phải thử với AI thật.
   test('asks for cards only when nothing in the fridge is usable', () {
     final egg = food('trứng');
-    bool hasRule(List<FridgeItem> fridge) => AssistantService.buildSystemPrompt(
-      fridge,
-      today,
-    ).contains(AssistantService.noUsableStockInstruction);
+    bool hasRule(List<FridgeItem> fridge) => const AssistantPromptBuilder()
+        .build(
+          fridge,
+          today,
+        )
+        .contains(AssistantInstructions.noUsableStock);
 
     expect(hasRule([]), isTrue);
     expect(hasRule([inFridge(egg, days: -1)]), isTrue);
@@ -275,7 +279,7 @@ void main() {
       expect(candidate.missingItems[1].quantity, 0.2);
       expect(candidate.missingItems[1].measuringUnit?.id, unitKg.id);
 
-      final reply = AssistantService.parseReply(
+      final reply = parseReply(
         jsonEncode({
           'text': 'Gợi ý hai món.',
           'allergyApplied': false,

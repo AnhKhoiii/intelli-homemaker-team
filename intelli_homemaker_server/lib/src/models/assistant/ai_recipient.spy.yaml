@@ -1,0 +1,6 @@
+### Nơi nhận dữ liệu gia đình mà server đang cấu hình cho trợ lý AI.
+class: AiRecipient
+fields:
+  id: String
+  kind: AiRecipientKind
+  host: String?

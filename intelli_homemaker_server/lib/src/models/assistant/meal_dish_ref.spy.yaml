@@ -1,0 +1,5 @@
+### Một món trong bữa ăn: công thức đã lưu (`recipeId`) hoặc món tự do (chỉ có tên).
+class: MealDishRef
+fields:
+  recipeId: UuidValue?
+  name: String

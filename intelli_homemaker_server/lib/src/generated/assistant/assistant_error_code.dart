@@ -18,7 +18,8 @@ enum AssistantErrorCode implements _is.SerializableModel {
   invalidInput,
   aiUnavailable,
   quotaExceeded,
-  conversationNotFound;
+  conversationNotFound,
+  recipientChanged;
 
   static AssistantErrorCode fromJson(String name) {
     switch (name) {
@@ -34,6 +35,8 @@ enum AssistantErrorCode implements _is.SerializableModel {
         return AssistantErrorCode.quotaExceeded;
       case 'conversationNotFound':
         return AssistantErrorCode.conversationNotFound;
+      case 'recipientChanged':
+        return AssistantErrorCode.recipientChanged;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "AssistantErrorCode"',

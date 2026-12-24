@@ -131,11 +131,7 @@ class MockTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<TaskItem> updateTask(TaskItem task) =>
-      updateTaskDetails(task, updateDescription: false);
-
-  /// Cập nhật công việc, cho phép ghi đè mô tả khi [updateDescription] là `true`.
-  Future<TaskItem> updateTaskDetails(
+  Future<TaskItem> updateTask(
     TaskItem task, {
     bool updateDescription = false,
   }) async {

@@ -1,14 +1,12 @@
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart';
-import '../../../client.dart' as app_client;
 import '../domain/family_group_member.dart';
 import '../domain/family_space.dart';
 import 'family_repository.dart';
 
 class ServerpodFamilyRepository implements FamilyRepository {
-  ServerpodFamilyRepository({this.client});
+  ServerpodFamilyRepository({required this._client});
 
-  final Client? client;
-  Client get _client => client ?? app_client.client;
+  final Client _client;
 
   @override
   Future<List<FamilySpace>> listSpaces() async {

@@ -25,7 +25,8 @@ abstract class AiConsent
     required this.version,
     required this.consentedAt,
     this.revokedAt,
-  });
+    String? recipientId,
+  }) : recipientId = recipientId ?? 'gemini';
 
   factory AiConsent({
     _is.UuidValue? id,
@@ -34,6 +35,7 @@ abstract class AiConsent
     required int version,
     required DateTime consentedAt,
     DateTime? revokedAt,
+    String? recipientId,
   }) = _AiConsentImpl;
 
   factory AiConsent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +56,7 @@ abstract class AiConsent
       revokedAt: jsonSerialization['revokedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['revokedAt']),
+      recipientId: jsonSerialization['recipientId'] as String?,
     );
   }
 
@@ -74,6 +77,8 @@ abstract class AiConsent
 
   DateTime? revokedAt;
 
+  String recipientId;
+
   @override
   _is.Table<_is.UuidValue?> get table => t;
 
@@ -87,6 +92,7 @@ abstract class AiConsent
     int? version,
     DateTime? consentedAt,
     DateTime? revokedAt,
+    String? recipientId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -98,6 +104,7 @@ abstract class AiConsent
       'version': version,
       'consentedAt': consentedAt.toJson(),
       if (revokedAt != null) 'revokedAt': revokedAt?.toJson(),
+      'recipientId': recipientId,
     };
   }
 
@@ -111,6 +118,7 @@ abstract class AiConsent
       'version': version,
       'consentedAt': consentedAt.toJson(),
       if (revokedAt != null) 'revokedAt': revokedAt?.toJson(),
+      'recipientId': recipientId,
     };
   }
 
@@ -152,6 +160,7 @@ class _AiConsentImpl extends AiConsent {
     required int version,
     required DateTime consentedAt,
     DateTime? revokedAt,
+    String? recipientId,
   }) : super._(
          id: id,
          appUserId: appUserId,
@@ -159,6 +168,7 @@ class _AiConsentImpl extends AiConsent {
          version: version,
          consentedAt: consentedAt,
          revokedAt: revokedAt,
+         recipientId: recipientId,
        );
 
   /// Returns a shallow copy of this [AiConsent]
@@ -172,6 +182,7 @@ class _AiConsentImpl extends AiConsent {
     int? version,
     DateTime? consentedAt,
     Object? revokedAt = _Undefined,
+    String? recipientId,
   }) {
     return AiConsent(
       id: id is _is.UuidValue? ? id : this.id,
@@ -182,6 +193,7 @@ class _AiConsentImpl extends AiConsent {
       version: version ?? this.version,
       consentedAt: consentedAt ?? this.consentedAt,
       revokedAt: revokedAt is DateTime? ? revokedAt : this.revokedAt,
+      recipientId: recipientId ?? this.recipientId,
     );
   }
 }
@@ -210,6 +222,11 @@ class AiConsentUpdateTable extends _is.UpdateTable<AiConsentTable> {
         table.revokedAt,
         value,
       );
+
+  _is.ColumnValue<String, String> recipientId(String value) => _is.ColumnValue(
+    table.recipientId,
+    value,
+  );
 }
 
 class AiConsentTable extends _is.Table<_is.UuidValue?> {
@@ -231,6 +248,11 @@ class AiConsentTable extends _is.Table<_is.UuidValue?> {
       'revokedAt',
       this,
     );
+    recipientId = _is.ColumnString(
+      'recipientId',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final AiConsentUpdateTable updateTable;
@@ -244,6 +266,8 @@ class AiConsentTable extends _is.Table<_is.UuidValue?> {
   late final _is.ColumnDateTime consentedAt;
 
   late final _is.ColumnDateTime revokedAt;
+
+  late final _is.ColumnString recipientId;
 
   _i2j2xfrn.AppUserTable get appUser {
     if (_appUser != null) return _appUser!;
@@ -265,6 +289,7 @@ class AiConsentTable extends _is.Table<_is.UuidValue?> {
     version,
     consentedAt,
     revokedAt,
+    recipientId,
   ];
 
   @override

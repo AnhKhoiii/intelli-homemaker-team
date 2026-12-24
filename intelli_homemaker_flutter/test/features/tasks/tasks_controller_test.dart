@@ -36,11 +36,14 @@ class FailingTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<TaskItem> updateTask(TaskItem task) async {
+  Future<TaskItem> updateTask(
+    TaskItem task, {
+    bool updateDescription = false,
+  }) async {
     if (shouldFailMutation) {
       throw Exception('Update task failed');
     }
-    return delegate.updateTask(task);
+    return delegate.updateTask(task, updateDescription: updateDescription);
   }
 
   @override

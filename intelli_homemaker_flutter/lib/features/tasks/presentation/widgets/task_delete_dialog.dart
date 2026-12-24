@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../../screens/component/share_delete_dialog.dart';
+import '../../../../shared/widgets/share_delete_dialog.dart';
 
 class TaskDeleteDialog extends StatelessWidget {
   const TaskDeleteDialog({

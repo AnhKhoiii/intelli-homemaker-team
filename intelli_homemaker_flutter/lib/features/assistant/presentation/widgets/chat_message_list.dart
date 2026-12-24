@@ -4,8 +4,10 @@ import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_tokens.dart';
 import '../../../../shared/widgets/empty_state_view.dart';
 import '../../application/assistant_controller.dart';
+import '../../application/fridge_proposal_controller.dart';
 import '../../domain/chat_message.dart';
 import 'fridge_proposal_card.dart';
+import '../actions/action_proposal_registry.dart';
 import 'action_proposal_card.dart';
 import 'meal_suggestion_card.dart';
 
@@ -14,22 +16,26 @@ class ChatMessageList extends StatelessWidget {
   const ChatMessageList({
     super.key,
     required this.controller,
+    required this.fridge,
+    required this.registry,
     required this.onOpenRecipe,
-    this.onOpenFridge,
-    this.onAddToShopping,
-    this.onAddToMealPlan,
-    this.onSaveRecipe,
-    this.onConfirmAction,
+    required this.onOpenFridge,
+    required this.onAddToShopping,
+    required this.onAddToMealPlan,
+    required this.onSaveRecipe,
+    required this.onConfirmAction,
   });
 
-  final VoidCallback? onOpenFridge;
+  final VoidCallback onOpenFridge;
 
   final AssistantController controller;
+  final FridgeProposalController fridge;
+  final ActionProposalRegistry registry;
   final ValueChanged<String> onOpenRecipe;
-  final ValueChanged<MealSuggestionView>? onAddToShopping;
-  final ValueChanged<MealSuggestionView>? onAddToMealPlan;
-  final ValueChanged<MealSuggestionView>? onSaveRecipe;
-  final ValueChanged<AssistantActionView>? onConfirmAction;
+  final ValueChanged<MealSuggestionView> onAddToShopping;
+  final ValueChanged<MealSuggestionView> onAddToMealPlan;
+  final ValueChanged<MealSuggestionView> onSaveRecipe;
+  final ValueChanged<AssistantActionView> onConfirmAction;
 
   @override
   Widget build(BuildContext context) {
@@ -58,23 +64,25 @@ class ChatMessageList extends StatelessWidget {
             onAddToMealPlan: onAddToMealPlan,
             onSaveRecipe: onSaveRecipe,
           ),
-        if (onConfirmAction != null)
-          for (final action in message.actions)
-            ActionProposalCard(action: action, onConfirm: onConfirmAction!),
+        for (final action in message.actions)
+          if (registry.handlerFor(action.kind) case final handler?)
+            ActionProposalCard(
+              action: action,
+              handler: handler,
+              onConfirm: onConfirmAction,
+            ),
         if (message.allergyApplied && message.suggestions.isNotEmpty)
           const _AllergyNote(),
         if (message.fridgeProposal case final proposal?)
           FridgeProposalCard(
             proposal: proposal,
-            onRemoveLine: (line) =>
-                controller.removeProposalLine(proposal, line),
+            onRemoveLine: (line) => fridge.removeProposalLine(proposal, line),
             onSelectRow: (line, rowId) =>
-                controller.selectStockRow(proposal, line, rowId),
-            onConfirm: () => controller.confirmProposal(proposal),
-            onDismiss: () => controller.dismissProposal(proposal),
-            onEdit: (line, change) =>
-                controller.editLine(proposal, line, change),
-            searchFoods: controller.searchFoods,
+                fridge.selectStockRow(proposal, line, rowId),
+            onConfirm: () => fridge.confirmProposal(proposal),
+            onDismiss: () => fridge.dismissProposal(proposal),
+            onEdit: (line, change) => fridge.editLine(proposal, line, change),
+            searchFoods: fridge.searchFoods,
             onOpenFridge: onOpenFridge,
           ),
         if (message.error != null)

@@ -1,28 +1,18 @@
 import 'task_assignee.dart';
 import 'task_item.dart';
 
-const int maxTaskDescriptionLength = 1000;
-const String taskDoneTag = '[DONE]';
-const String taskPersonalTag = '[PERSONAL]';
+export 'task_tags.dart';
 
-final RegExp _taskControlTagPattern = RegExp(
-  r'\[(personal|done)\]',
-  caseSensitive: false,
-);
+/// Lỗi nhập liệu của một công việc, widget tự đổi sang câu chữ.
+enum TaskInputIssue { emptyTitle, invalidQuantity }
 
-/// Gỡ các thẻ điều khiển `[PERSONAL]`/`[DONE]` (không phân biệt hoa thường) và gom khoảng trắng.
-String stripTaskControlTags(String value) => value
-    .replaceAll(_taskControlTagPattern, '')
-    .replaceAll(RegExp(r'\s+'), ' ')
-    .trim();
-
-/// Cắt ngắn chuỗi theo giới hạn ký tự UTF-16 mà không tách đôi cặp surrogate.
-String truncateTaskText(String value, int maxLength) {
-  final trimmed = value.trim();
-  if (trimmed.length <= maxLength) return trimmed;
-  var end = maxLength - 1;
-  if (end > 0 && (trimmed.codeUnitAt(end - 1) & 0xFC00) == 0xD800) end--;
-  return '${trimmed.substring(0, end).trimRight()}…';
+/// Kiểm tên rồi số lượng. Số lượng `null` là hợp lệ.
+TaskInputIssue? findTaskInputIssue({required String title, double? quantity}) {
+  if (title.trim().isEmpty) return TaskInputIssue.emptyTitle;
+  if (quantity != null && (quantity <= 0 || !quantity.isFinite)) {
+    return TaskInputIssue.invalidQuantity;
+  }
+  return null;
 }
 
 class TaskDraftItem {
@@ -63,11 +53,13 @@ class TaskDraft {
   final List<TaskDraftItem> items;
 
   void validate() {
-    if (title.trim().isEmpty) {
-      throw ArgumentError('Task title must not be empty');
-    }
-    if (quantity != null && (quantity! <= 0 || !quantity!.isFinite)) {
-      throw ArgumentError('Quantity must be a positive finite number');
+    switch (findTaskInputIssue(title: title, quantity: quantity)) {
+      case TaskInputIssue.emptyTitle:
+        throw ArgumentError('Task title must not be empty');
+      case TaskInputIssue.invalidQuantity:
+        throw ArgumentError('Quantity must be a positive finite number');
+      case null:
+        return;
     }
   }
 

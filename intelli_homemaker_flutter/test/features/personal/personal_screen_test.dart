@@ -1,3 +1,5 @@
+import 'package:intelli_homemaker_flutter/features/settings/data/account_repository.dart';
+import 'package:intelli_homemaker_flutter/shared/data/image_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/app/app_theme.dart';
@@ -71,6 +73,8 @@ class _PersonalHostState extends State<_PersonalHost> {
         mealPlanController: _mealPlanController,
         settingsController: _settingsController,
         tasksController: _tasksController,
+        accountRepository: MockAccountRepository(),
+        imageRepository: const OfflineImageRepository(),
       ),
     );
   }

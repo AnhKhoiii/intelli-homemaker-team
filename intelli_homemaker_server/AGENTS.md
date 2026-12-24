@@ -34,13 +34,14 @@ dart test                    # embedded PostgreSQL, no Docker needed
 * Messages shown to people and most code comments are written in Vietnamese. Follow the file you are editing.
 * The formatter keeps trailing commas (`trailing_commas: preserve`). The linter enforces `unawaited_futures` and `avoid_print`.
 * Tests use `withServerpod` plus `signedInAs` from `test/integration/support/auth_helpers.dart`. Cover signed out, forbidden, invalid input, success, and not found.
+* Expiry dates are Vietnam calendar dates. Go through `lib/src/helpers/vietnam_date_helper.dart` on every write and comparison.
 
 ## Gotchas
 
 * Service exceptions are plain Dart classes, so the Flutter app only receives a generic server error. Telling them apart on the client would need `exception:` models in `.spy.yaml` files.
 * In development mode, every boot seeds an admin account (credentials are constants in `lib/server.dart`), resets its password, and adds default measuring units. Check which database `config/development.yaml` points to before you start.
 * `ImageService.storageId` must match the `datacloud` storage registered in `lib/server.dart`.
-* Monthly fridge stats are computed from `FridgeTransaction` rows, which `FridgeItemEndpoint` writes. A new path that changes stock should log a transaction too.
+* Monthly fridge stats are computed from `FridgeTransaction` rows, which `FridgeStockService` writes for both `FridgeItemEndpoint` and `FridgeChangeService`. A new path that changes stock should go through it too.
 * CI regenerates code with Serverpod CLI 4.0.2 before testing. Keep the CLI and package versions aligned.
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

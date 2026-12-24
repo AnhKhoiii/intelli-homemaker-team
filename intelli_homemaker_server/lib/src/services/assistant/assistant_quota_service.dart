@@ -26,6 +26,12 @@ class QuotaReservation {
 
 /// Giới hạn lượt hỏi trợ lý theo người, theo ngày giờ Việt Nam.
 class AssistantQuotaService {
+  /// [limitReader] thay cách đọc giới hạn từ cấu hình (test truyền hằng số).
+  AssistantQuotaService({this._limitReader});
+
+  final int Function(Session session)? _limitReader;
+  int? _cachedLimit;
+
   static const int defaultDailyLimit = 20;
   static const String limitKey = 'assistantDailyLimit';
   static const String pausedMessage =
@@ -42,21 +48,17 @@ class AssistantQuotaService {
     return value == null || value < 0 ? null : value;
   }
 
-  /// Test thay bằng hằng số.
-  static int Function(Session session) limitReader = defaultLimitReader;
-
-  static int? _cachedLimit;
-
-  /// Chỉ đọc cấu hình một lần cho mỗi lần chạy server.
-  static int defaultLimitReader(Session session) {
+  /// Giới hạn lượt hiện hành. Không có `limitReader` thì đọc cấu hình một lần
+  /// rồi nhớ trong đối tượng này.
+  int limit(Session session) {
+    final reader = _limitReader;
+    if (reader != null) return reader(session);
     final cached = _cachedLimit;
     if (cached != null) return cached;
     final parsed = parseLimit(session.passwords[limitKey]);
     if (parsed == null) _warnInvalidLimit(session.serverpod);
     return _cachedLimit = parsed ?? defaultDailyLimit;
   }
-
-  static int limit(Session session) => limitReader(session);
 
   /// Ghi qua session nội bộ vì endpoint trợ lý tắt log session.
   static void _warnInvalidLimit(Serverpod serverpod) {

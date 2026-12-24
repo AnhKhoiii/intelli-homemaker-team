@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart';
 
-import '../../../../client.dart';
+import '../../../auth/data/auth_repository.dart';
+import '../../data/account_repository.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_tokens.dart';
 import '../../../../shared/widgets/app_button.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
-  const ChangePasswordScreen({super.key});
+  const ChangePasswordScreen({
+    super.key,
+    required this.accountRepository,
+    required this.authRepository,
+  });
+
+  final AccountRepository accountRepository;
+  final AuthRepository authRepository;
 
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
@@ -42,9 +50,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 
   Future<void> _fetchUserEmail() async {
-    if (!isClientReady) return;
     try {
-      final profile = await client.userProfile.get();
+      final profile = await widget.accountRepository.getProfile();
       if (mounted && profile.email != null) {
         setState(() {
           _emailCtrl.text = profile.email!;
@@ -67,7 +74,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     });
 
     try {
-      final req = await client.emailIdp.startPasswordReset(email: email);
+      final req = await widget.authRepository.startPasswordReset(email: email);
       if (mounted) {
         setState(() {
           _requestId = req;
@@ -111,12 +118,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     });
 
     try {
-      final token = await client.emailIdp.verifyPasswordResetCode(
-        passwordResetRequestId: _requestId!,
-        verificationCode: code,
+      final token = await widget.authRepository.verifyPasswordResetCode(
+        requestId: _requestId!,
+        code: code,
       );
-      await client.emailIdp.finishPasswordReset(
-        finishPasswordResetToken: token,
+      await widget.authRepository.finishPasswordReset(
+        token: token,
         newPassword: newPass,
       );
 

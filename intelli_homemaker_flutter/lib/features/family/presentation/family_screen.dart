@@ -16,6 +16,7 @@ import 'family_members_screen.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_tokens.dart';
 import '../../../shared/widgets/user_avatar.dart';
+import '../../stats/data/stats_repository.dart';
 import '../../stats/presentation/stats_screen.dart';
 
 class FamilyScreen extends StatelessWidget {
@@ -26,6 +27,7 @@ class FamilyScreen extends StatelessWidget {
     required this.mealPlanController,
     required this.tasksController,
     required this.settingsController,
+    required this.statsRepository,
   });
 
   final FamilySpacesController familySpacesController;
@@ -33,6 +35,7 @@ class FamilyScreen extends StatelessWidget {
   final MealPlanController mealPlanController;
   final TasksController tasksController;
   final SettingsController settingsController;
+  final StatsRepository statsRepository;
 
   void _openFamilyPicker(BuildContext context) {
     final familyScreenContext = context;
@@ -270,6 +273,7 @@ class FamilyScreen extends StatelessWidget {
                     StatsScreen(
                       familySpacesController: familySpacesController,
                       fridgeController: fridgeController,
+                      statsRepository: statsRepository,
                     ),
                   ),
                 ),

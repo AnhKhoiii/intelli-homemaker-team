@@ -1,14 +1,16 @@
 import '../../meal_plan/domain/meal_type.dart';
-import '../../settings/domain/recipe_ingredient.dart';
+import '../../recipes/domain/recipe_ingredient.dart';
 import '../domain/assistant_failure.dart';
 import '../domain/chat_message.dart';
+import '../domain/consent_status.dart';
 import '../domain/fridge_proposal.dart';
 import '../domain/quota_status.dart';
-import 'assistant_repository.dart';
+import 'assistant_repositories.dart';
 
 class _MockConversation {
   _MockConversation({
     required this.id,
+    required this.familyId,
     required this.title,
     required this.updatedAt,
     required this.order,
@@ -16,6 +18,7 @@ class _MockConversation {
   });
 
   final String id;
+  final String familyId;
   final String title;
   DateTime updatedAt;
   int order;
@@ -23,11 +26,21 @@ class _MockConversation {
 }
 
 /// Bản giả dùng khi không có server và trong test.
-class MockAssistantRepository implements AssistantRepository {
+class MockAssistantRepository
+    implements
+        AssistantConsentRepository,
+        AssistantChatRepository,
+        AssistantConversationRepository,
+        AssistantFridgeRepository,
+        AssistantMealPlanRepository,
+        AssistantSettingsRepository {
   MockAssistantRepository({this.consented = false, DateTime Function()? now})
     : _now = now ?? DateTime.now;
 
   bool consented;
+
+  /// Nơi nhận mà "máy chủ" đang cấu hình. Test đổi giá trị này.
+  AssistantRecipient recipient = AssistantRecipient.gemini;
   final DateTime Function() _now;
 
   static const int _dailyLimit = 20;
@@ -44,7 +57,7 @@ class MockAssistantRepository implements AssistantRepository {
   @override
   Future<QuotaStatus> getQuota() async => _quota;
 
-  @override
+  /// Đã chọn gia đình hay chưa. Đổi giá trị này để giả lập trong test.
   bool hasActiveFamily = true;
 
   /// Đổi giá trị này để giả lập đổi gia đình đang dùng.
@@ -53,14 +66,33 @@ class MockAssistantRepository implements AssistantRepository {
   /// Các món đã thêm vào lịch, dạng `gia đình|ngày|bữa|công thức`.
   final Set<String> plannedMeals = {};
 
-  @override
   String? get activeFamilyId => hasActiveFamily ? familyId : null;
 
-  @override
-  Future<bool> getConsentStatus() async => consented;
+  /// Gói sáu nhóm dữ liệu, cùng trỏ vào bản Mock này.
+  AssistantRepositories get asRepositories => AssistantRepositories(
+    consents: this,
+    chat: this,
+    conversations: this,
+    fridge: this,
+    mealPlans: this,
+    settings: this,
+    activeFamilyId: () => activeFamilyId,
+  );
 
   @override
-  Future<void> giveConsent() async => consented = true;
+  Future<ConsentStatus> getConsentStatus() async =>
+      ConsentStatus(granted: consented, recipient: recipient);
+
+  @override
+  Future<void> giveConsent(String recipientId) async {
+    if (recipientId != recipient.id) {
+      throw const AssistantFailure(
+        AssistantFailureKind.recipientChanged,
+        AssistantFailure.recipientChangedMessage,
+      );
+    }
+    consented = true;
+  }
 
   @override
   Future<void> revokeConsent() async {
@@ -103,6 +135,14 @@ class MockAssistantRepository implements AssistantRepository {
     required String question,
     List<String> recentRecipeIds = const [],
   }) async {
+    // Chưa chọn gia đình thì `notMember` thắng mọi lỗi khác, như bản Serverpod.
+    final familyId = activeFamilyId;
+    if (familyId == null) {
+      throw const AssistantFailure(
+        AssistantFailureKind.notMember,
+        AssistantFailure.notMemberMessage,
+      );
+    }
     if (_quota.isExhausted) {
       throw AssistantFailure(AssistantFailureKind.quotaExceeded, _quota.line);
     }
@@ -121,7 +161,7 @@ class MockAssistantRepository implements AssistantRepository {
     final lower = question.toLowerCase();
     final proposal = lower.contains('mua')
         ? FridgeProposal(
-            familyGroupId: 'mock-family',
+            familyGroupId: familyId,
             applyKey: 'mock-key-$_used',
             units: const FridgeUnits({
               'mock-unit': FridgeUnit(baseUnitId: 'mock-unit', name: 'kg'),
@@ -212,6 +252,7 @@ class MockAssistantRepository implements AssistantRepository {
       final id = 'mock-conv-${_nextId++}';
       target = _conversations[id] = _MockConversation(
         id: id,
+        familyId: familyId,
         title: _cutTitle(question),
         updatedAt: now,
         order: order,
@@ -242,12 +283,22 @@ class MockAssistantRepository implements AssistantRepository {
 
   @override
   Future<List<ConversationSummary>> listConversations() async {
-    final sorted = _conversations.values.toList()
-      ..sort((a, b) {
-        final byTime = b.updatedAt.compareTo(a.updatedAt);
-        if (byTime != 0) return byTime;
-        return b.order.compareTo(a.order);
-      });
+    final familyId = activeFamilyId;
+    if (familyId == null) {
+      throw const AssistantFailure(
+        AssistantFailureKind.notMember,
+        AssistantFailure.notMemberMessage,
+      );
+    }
+    final sorted =
+        [
+          for (final c in _conversations.values)
+            if (c.familyId == familyId) c,
+        ]..sort((a, b) {
+          final byTime = b.updatedAt.compareTo(a.updatedAt);
+          if (byTime != 0) return byTime;
+          return b.order.compareTo(a.order);
+        });
     return [
       for (final c in sorted)
         ConversationSummary(id: c.id, title: c.title, updatedAt: c.updatedAt),
@@ -312,21 +363,28 @@ class MockAssistantRepository implements AssistantRepository {
   }
 
   @override
-  Future<void> updateMealPlanEntry({
+  Future<bool> changeMeal({
     required String familyGroupId,
     required String entryId,
-    required DateTime date,
+    MealDish? dish,
+    MealDish? newDish,
+    DateTime? date,
     MealType? mealType,
-    String? recipeId,
-    String? dishName,
-    bool isUnsavedMeal = false,
   }) async {
+    final moved = newDish ?? dish;
+    if (date == null || moved == null) return false;
     final day = '${date.year}-${date.month}-${date.day}';
-    final mealKey = recipeId ?? 'unsaved:${(dishName ?? entryId).trim()}';
-    plannedMeals.add(
-      '$familyGroupId|$day|${mealType?.name ?? 'meal'}|$mealKey',
-    );
+    final mealKey = moved.recipeId ?? 'unsaved:${moved.name.trim()}';
+    final key = '$familyGroupId|$day|${mealType?.name ?? 'meal'}|$mealKey';
+    return !plannedMeals.add(key);
   }
+
+  @override
+  Future<void> removeDish({
+    required String familyGroupId,
+    required String entryId,
+    required MealDish dish,
+  }) async {}
 
   @override
   Future<void> deleteMealPlanEntry({

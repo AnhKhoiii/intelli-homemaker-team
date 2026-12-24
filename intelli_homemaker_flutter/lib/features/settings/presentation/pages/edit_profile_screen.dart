@@ -2,16 +2,24 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../../../client.dart';
+import '../../../../shared/data/image_repository.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_tokens.dart';
 import '../../../../shared/utils/app_image_cache.dart';
 import '../../../../shared/utils/app_image_picker.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../data/account_repository.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key, this.onProfileUpdated});
+  const EditProfileScreen({
+    super.key,
+    required this.accountRepository,
+    required this.imageRepository,
+    this.onProfileUpdated,
+  });
 
+  final AccountRepository accountRepository;
+  final ImageRepository imageRepository;
   final VoidCallback? onProfileUpdated;
 
   @override
@@ -55,27 +63,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _errorMessage = null;
     });
 
-    if (!isClientReady) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-
     try {
-      final profile = await client.userProfile.get();
+      final profile = await widget.accountRepository.getProfile();
       Uint8List? avatarBytes;
       try {
-        final byteData = await client.image.getMyAvatar();
-        if (byteData != null) {
-          avatarBytes = byteData.buffer.asUint8List(
-            byteData.offsetInBytes,
-            byteData.lengthInBytes,
-          );
-          AppImageCache.setMyAvatar(avatarBytes);
-        }
+        avatarBytes = await widget.imageRepository.getMyAvatar();
+        if (avatarBytes != null) AppImageCache.setMyAvatar(avatarBytes);
       } catch (_) {}
 
       if (mounted) {
@@ -126,26 +119,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final newUserName = _userNameController.text.trim();
 
     try {
-      await client.userProfile.changeFullName(
+      await widget.accountRepository.changeFullName(
         newFullName.isNotEmpty ? newFullName : null,
       );
-      await client.userProfile.changeUserName(
+      await widget.accountRepository.changeUserName(
         newUserName.isNotEmpty ? newUserName : null,
       );
 
       if (_avatarRemoved) {
         try {
-          await client.image.deleteUserAvatar();
+          await widget.imageRepository.deleteMyAvatar();
           AppImageCache.setMyAvatar(null);
         } catch (_) {}
       } else if (_avatarChanged && _avatarBytes != null) {
         try {
-          final data = ByteData.view(
-            _avatarBytes!.buffer,
-            _avatarBytes!.offsetInBytes,
-            _avatarBytes!.lengthInBytes,
-          );
-          await client.image.createUserAvatar(data);
+          await widget.imageRepository.saveMyAvatar(_avatarBytes!);
           AppImageCache.setMyAvatar(_avatarBytes);
         } catch (e) {
           if (mounted) {

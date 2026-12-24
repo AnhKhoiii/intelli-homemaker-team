@@ -44,6 +44,7 @@ void main() {
 
   Future<AiChatResult> ask(GeminiChatClient client) => client.complete(
     system: 'dặn dò',
+    timeout: const Duration(seconds: 30),
     messages: [
       AssistantChatMessage(role: AssistantRole.user, text: 'a'),
       AssistantChatMessage(role: AssistantRole.assistant, text: 'b'),
@@ -60,6 +61,7 @@ void main() {
 
     await clientReturning([jsonResponse(answer('{}'))]).complete(
       system: 'dặn dò',
+      timeout: const Duration(seconds: 30),
       messages: [AssistantChatMessage(role: AssistantRole.user, text: 'a')],
       responseSchema: {'type': 'object'},
     );

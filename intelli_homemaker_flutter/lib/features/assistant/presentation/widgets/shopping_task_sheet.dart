@@ -7,8 +7,36 @@ import '../../../../shared/theme/app_tokens.dart';
 import '../../../tasks/domain/task_assignee.dart';
 import '../../../tasks/domain/task_draft.dart';
 import '../../../tasks/presentation/widgets/task_assignee_dropdown.dart';
+import '../../application/assistant_task_actions.dart';
+import '../../domain/assistant_failure.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/shopping_task.dart';
+
+/// Mở sheet tạo việc đi chợ cho [suggestion]. Kiểm lại gia đình lúc bấm lưu,
+/// vì người dùng có thể đổi gia đình trong lúc sheet đang mở. Trả `true` khi
+/// đã tạo.
+Future<bool?> showShoppingTaskSheet(
+  BuildContext context, {
+  required MealSuggestionView suggestion,
+  required AssistantTaskActions tasks,
+  required bool Function() isFamilyCurrent,
+  DateTime? initialDueDate,
+}) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => ShoppingTaskSheet(
+      suggestion: suggestion,
+      onCreateTask: (draft) async {
+        if (!isFamilyCurrent()) throw const AssistantFailure.familyChanged();
+        await tasks.create(draft);
+      },
+      onLoadAssignees: tasks.loadAssignees,
+      initialDueDate: initialDueDate,
+    ),
+  );
+}
 
 /// Bottom sheet xác nhận tạo công việc đi chợ từ nguyên liệu thiếu của thẻ món.
 class ShoppingTaskSheet extends StatefulWidget {

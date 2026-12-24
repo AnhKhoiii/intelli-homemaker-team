@@ -1,0 +1,4 @@
+class: MealPlanChangeResult
+fields:
+  ### Món đã được gộp vào một bữa có sẵn ở đích.
+  merged: bool

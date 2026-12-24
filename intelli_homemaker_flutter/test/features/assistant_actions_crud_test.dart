@@ -1,21 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
     as protocol;
 import 'package:intelli_homemaker_flutter/app/app_theme.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/application/assistant_controller.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/data/assistant_repository.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/data/assistant_repositories.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod_assistant_repository.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod/assistant_action_mapper.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/assistant_failure.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/chat_message.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/presentation/actions/action_proposal_registry.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/add_to_meal_plan_sheet.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/action_proposal_card.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/family_task_sheet.dart';
 import 'package:intelli_homemaker_flutter/features/meal_plan/domain/meal_type.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/domain/task_assignee.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/domain/task_draft.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/domain/task_item.dart';
+import '../support/assistant_controllers.dart';
+import '../support/assistant_chat_harness.dart';
 
 protocol.MealSuggestion _protocolMeal(
   String name, {
@@ -60,14 +64,21 @@ class _CrudMockRepository extends MockAssistantRepository {
     ({
       String familyGroupId,
       String entryId,
-      DateTime date,
+      MealDish? dish,
+      MealDish? newDish,
+      DateTime? date,
       MealType? mealType,
-      String? recipeId,
-      String? dishName,
-      bool isUnsavedMeal,
     })
   >
-  updatedMealPlans = [];
+  changedMeals = [];
+
+  final List<({String entryId, MealDish dish})> removedDishes = [];
+
+  /// Giá trị `merged` mà `changeMeal` trả về.
+  bool mergeOnChange = false;
+
+  /// Khác `null` thì `changeMeal` chờ tới khi nó hoàn tất.
+  Completer<void>? changeGate;
 
   final List<({String familyGroupId, String entryId})> deletedMealPlans = [];
 
@@ -109,33 +120,33 @@ class _CrudMockRepository extends MockAssistantRepository {
   }
 
   @override
-  Future<void> updateMealPlanEntry({
+  Future<bool> changeMeal({
     required String familyGroupId,
     required String entryId,
-    required DateTime date,
+    MealDish? dish,
+    MealDish? newDish,
+    DateTime? date,
     MealType? mealType,
-    String? recipeId,
-    String? dishName,
-    bool isUnsavedMeal = false,
   }) async {
-    updatedMealPlans.add((
+    changedMeals.add((
       familyGroupId: familyGroupId,
       entryId: entryId,
+      dish: dish,
+      newDish: newDish,
       date: date,
       mealType: mealType,
-      recipeId: recipeId,
-      dishName: dishName,
-      isUnsavedMeal: isUnsavedMeal,
     ));
-    await super.updateMealPlanEntry(
-      familyGroupId: familyGroupId,
-      entryId: entryId,
-      date: date,
-      mealType: mealType,
-      recipeId: recipeId,
-      dishName: dishName,
-      isUnsavedMeal: isUnsavedMeal,
-    );
+    await changeGate?.future;
+    return mergeOnChange;
+  }
+
+  @override
+  Future<void> removeDish({
+    required String familyGroupId,
+    required String entryId,
+    required MealDish dish,
+  }) async {
+    removedDishes.add((entryId: entryId, dish: dish));
   }
 
   @override
@@ -174,7 +185,7 @@ Future<void> _openChatAndAsk(
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.lightTheme,
-      home: AssistantChatScreen(
+      home: buildAssistantChat(
         repository: repository,
         onGoToFamily: () {},
         familyName: 'Gia đình A',
@@ -194,8 +205,37 @@ Future<void> _openChatAndAsk(
 }
 
 void main() {
-  group('ServerpodAssistantRepository action mapper', () {
-    test('maps all 7 CRUD action types and new metadata fields', () {
+  group('AC-2: ánh xạ hành động thuần, không cần client', () {
+    test(
+      'AC-7, AC-8: sửa hoặc xóa việc không kèm ngày vẫn có thẻ, ngày null',
+      () {
+        final targetUuid = protocol.UuidValue.fromString(
+          '018e0000-0000-7000-8000-000000000010',
+        );
+        for (final type in [
+          protocol.AssistantActionType.updateTask,
+          protocol.AssistantActionType.deleteTask,
+        ]) {
+          final view = assistantActionView(
+            protocol.AssistantAction(
+              type: type,
+              meal: _protocolMeal('Đổ rác'),
+              date: '',
+              targetId: targetUuid,
+              targetLabel: 'Đổ rác',
+              title: type == protocol.AssistantActionType.updateTask
+                  ? 'Đổ rác tối'
+                  : null,
+            ),
+          );
+
+          expect(view, isNotNull, reason: type.name);
+          expect(view!.date, isNull, reason: type.name);
+        }
+      },
+    );
+
+    test('ánh xạ các loại hành động và trường metadata', () {
       final tomorrow = _tomorrow();
       final iso = _isoDate(tomorrow);
       final targetUuid = protocol.UuidValue.fromString(
@@ -205,7 +245,7 @@ void main() {
         '018e0000-0000-7000-8000-000000000020',
       );
 
-      final unsavedSnack = ServerpodAssistantRepository.mapActionView(
+      final unsavedSnack = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.addToMealPlan,
           meal: _protocolMeal('Sữa chua dầm'),
@@ -220,7 +260,7 @@ void main() {
       expect(unsavedSnack.isUnsavedMeal, isTrue);
       expect(unsavedSnack.meal.recipeId, isNull);
 
-      final updateMeal = ServerpodAssistantRepository.mapActionView(
+      final updateMeal = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.updateMealPlan,
           meal: _protocolMeal('Phở bò', recipeId: recipeUuid),
@@ -236,7 +276,26 @@ void main() {
       expect(updateMeal.targetLabel, '09/12 - bữa trưa: Bún chả');
       expect(updateMeal.mealType, MealType.dinner);
 
-      final deleteMeal = ServerpodAssistantRepository.mapActionView(
+      // Chuyển một món: không có ngày vẫn hợp lệ, món đi theo đề xuất.
+      final moveDish = assistantActionView(
+        protocol.AssistantAction(
+          type: protocol.AssistantActionType.updateMealPlan,
+          meal: _protocolMeal('Canh chua'),
+          date: '',
+          mealType: 'lunch',
+          targetId: targetUuid,
+          targetLabel: '09/12 - bữa tối: Canh chua, Cá kho',
+          targetDish: protocol.MealDishRef(name: 'Canh chua'),
+          newDish: protocol.MealDishRef(name: 'Lẩu', recipeId: recipeUuid),
+          keptDishes: ['Cá kho'],
+        ),
+      );
+      expect(moveDish!.date, isNull);
+      expect(moveDish.targetDish?.name, 'Canh chua');
+      expect(moveDish.newDish?.recipeId, recipeUuid.uuid);
+      expect(moveDish.keptDishes, ['Cá kho']);
+
+      final deleteMeal = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.deleteMealPlan,
           meal: _protocolMeal('Bún chả'),
@@ -249,7 +308,7 @@ void main() {
       expect(deleteMeal.date, isNull);
       expect(deleteMeal.targetId, targetUuid.uuid);
 
-      final createTask = ServerpodAssistantRepository.mapActionView(
+      final createTask = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.createFamilyTask,
           meal: _protocolMeal('Lau bếp'),
@@ -263,7 +322,7 @@ void main() {
       expect(createTask.description, 'Lau mặt bếp và bồn rửa');
       expect(createTask.date, isNull);
 
-      final updateTask = ServerpodAssistantRepository.mapActionView(
+      final updateTask = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.updateTask,
           meal: _protocolMeal('Đổ rác'),
@@ -277,7 +336,7 @@ void main() {
       expect(updateTask.isCompleted, isTrue);
       expect(updateTask.date, tomorrow);
 
-      final deleteTask = ServerpodAssistantRepository.mapActionView(
+      final deleteTask = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.deleteTask,
           meal: _protocolMeal('Đổ rác'),
@@ -289,7 +348,7 @@ void main() {
       expect(deleteTask!.kind, AssistantActionKind.deleteTask);
       expect(deleteTask.targetId, targetUuid.uuid);
 
-      final ignoredRecipe = ServerpodAssistantRepository.mapActionView(
+      final ignoredRecipe = assistantActionView(
         protocol.AssistantAction(
           type: protocol.AssistantActionType.createRecipe,
           meal: _protocolMeal('Canh bí'),
@@ -298,9 +357,25 @@ void main() {
       );
       expect(ignoredRecipe, isNull);
     });
+
+    test('từ chối ngày không hợp lệ thay vì chuẩn hóa sang ngày khác', () {
+      for (final date in ['2030-02-30', '2030-13-01', 'không phải ngày']) {
+        expect(
+          assistantActionView(
+            protocol.AssistantAction(
+              type: protocol.AssistantActionType.addToMealPlan,
+              meal: _protocolMeal('Canh chua'),
+              date: date,
+            ),
+          ),
+          isNull,
+          reason: date,
+        );
+      }
+    });
   });
 
-  group('AddToMealPlan unsaved & snack', () {
+  group('AC-5: AddToMealPlan món tự do và bữa phụ', () {
     testWidgets(
       'addToMealPlan with isUnsavedMeal=true shows Món tự do, snack shows Bữa phụ, and confirm saves',
       (tester) async {
@@ -382,8 +457,8 @@ void main() {
     );
   });
 
-  group('updateMealPlan', () {
-    testWidgets('shows targetLabel, Xác nhận sửa button, and calls update', (
+  group('AC-5: updateMealPlan', () {
+    testWidgets('chuyển một món: thẻ nói rõ món, nơi đến và món giữ nguyên', (
       tester,
     ) async {
       final tomorrow = _tomorrow();
@@ -391,11 +466,13 @@ void main() {
         actionsBuilder: () => [
           AssistantActionView(
             kind: AssistantActionKind.updateMealPlan,
-            meal: const MealSuggestionView(recipeId: 'r2', name: 'Phở gà'),
+            meal: const MealSuggestionView(name: 'Canh chua'),
             date: tomorrow,
             mealType: MealType.dinner,
             targetId: 'entry-1',
-            targetLabel: 'Hôm nay - bữa trưa: Cơm tấm',
+            targetLabel: 'Hôm nay - bữa trưa: Canh chua, Cá kho',
+            targetDish: const MealDish(recipeId: 'r2', name: 'Canh chua'),
+            keptDishes: const ['Cá kho'],
           ),
         ],
       )..familyId = 'family-a';
@@ -407,8 +484,9 @@ void main() {
         onMealPlanChanged: () => mealPlanChanged++,
       );
 
+      expect(find.text('Chuyển "Canh chua"'), findsOneWidget);
       expect(
-        find.textContaining('Hôm nay - bữa trưa: Cơm tấm'),
+        find.text('Sang: Bữa tối, ngày mai. Giữ nguyên: Cá kho'),
         findsOneWidget,
       );
       expect(find.text('Xác nhận sửa'), findsOneWidget);
@@ -416,16 +494,137 @@ void main() {
       await tester.tap(find.text('Xác nhận sửa'));
       await tester.pumpAndSettle();
 
-      expect(repo.updatedMealPlans, hasLength(1));
-      expect(repo.updatedMealPlans.single.entryId, 'entry-1');
-      expect(repo.updatedMealPlans.single.mealType, MealType.dinner);
-      expect(repo.updatedMealPlans.single.recipeId, 'r2');
+      final sent = repo.changedMeals.single;
+      expect(sent.entryId, 'entry-1');
+      expect(sent.mealType, MealType.dinner);
+      expect(sent.dish?.name, 'Canh chua');
+      expect(sent.newDish, isNull);
       expect(mealPlanChanged, 1);
       expect(find.text('Đã xong'), findsOneWidget);
     });
+
+    testWidgets('đổi món: tiêu đề Đổi "X" thành "Y", không có ngày thì không '
+        'có dòng Sang', (tester) async {
+      final repo = _CrudMockRepository(
+        actionsBuilder: () => [
+          AssistantActionView(
+            kind: AssistantActionKind.updateMealPlan,
+            meal: const MealSuggestionView(name: 'Phở gà'),
+            targetId: 'entry-1',
+            targetDish: const MealDish(name: 'Phở bò'),
+            newDish: const MealDish(recipeId: 'r2', name: 'Phở gà'),
+          ),
+        ],
+      )..familyId = 'family-a';
+
+      await _openChatAndAsk(tester, repo);
+
+      expect(find.text('Đổi "Phở bò" thành "Phở gà"'), findsOneWidget);
+      expect(find.textContaining('Sang:'), findsNothing);
+      await tester.tap(find.text('Xác nhận sửa'));
+      await tester.pumpAndSettle();
+
+      final sent = repo.changedMeals.single;
+      expect(sent.date, isNull);
+      expect(sent.newDish?.recipeId, 'r2');
+    });
+
+    testWidgets('AC-17: đóng chat khi đang ghi thì lịch ăn vẫn được tải lại', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final repo = _CrudMockRepository(
+        actionsBuilder: () => [
+          AssistantActionView(
+            kind: AssistantActionKind.updateMealPlan,
+            meal: const MealSuggestionView(name: 'Canh chua'),
+            date: _tomorrow(),
+            targetId: 'entry-1',
+            targetDish: const MealDish(name: 'Canh chua'),
+          ),
+        ],
+      )..familyId = 'family-a';
+      repo.changeGate = gate;
+      var changed = 0;
+      await _openChatAndAsk(
+        tester,
+        repo,
+        onMealPlanChanged: () => changed++,
+      );
+
+      await tester.tap(find.text('Xác nhận sửa'));
+      await tester.pump();
+      Navigator.of(tester.element(find.byType(ActionProposalCard))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(ActionProposalCard), findsNothing);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(changed, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('gộp với món có sẵn thì báo câu gộp', (tester) async {
+      final repo = _CrudMockRepository(
+        actionsBuilder: () => [
+          AssistantActionView(
+            kind: AssistantActionKind.updateMealPlan,
+            meal: const MealSuggestionView(name: 'Canh chua'),
+            date: _tomorrow(),
+            targetId: 'entry-1',
+            targetDish: const MealDish(name: 'Canh chua'),
+          ),
+        ],
+      )..familyId = 'family-a';
+      repo.mergeOnChange = true;
+
+      await _openChatAndAsk(tester, repo);
+      await tester.tap(find.text('Xác nhận sửa'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Đã chuyển và gộp với món có sẵn.'), findsWidgets);
+    });
+
+    testWidgets('bỏ một món: thẻ đỏ, hỏi lại, rồi gọi removeDish', (
+      tester,
+    ) async {
+      var changed = 0;
+      final repo = _CrudMockRepository(
+        actionsBuilder: () => [
+          AssistantActionView(
+            kind: AssistantActionKind.deleteMealPlan,
+            meal: const MealSuggestionView(name: 'Cá kho'),
+            targetId: 'entry-1',
+            targetLabel: 'bữa tối',
+            targetDish: const MealDish(name: 'Cá kho'),
+            keptDishes: const ['Canh chua'],
+          ),
+        ],
+      )..familyId = 'family-a';
+
+      await _openChatAndAsk(
+        tester,
+        repo,
+        onMealPlanChanged: () => changed++,
+      );
+
+      expect(find.text('Bỏ "Cá kho" khỏi bữa tối'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Bỏ món'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bỏ món khỏi lịch ăn?'), findsOneWidget);
+      expect(repo.removedDishes, isEmpty);
+
+      await tester.tap(find.text('Xóa'));
+      await tester.pumpAndSettle();
+
+      expect(repo.removedDishes.single.dish.name, 'Cá kho');
+      expect(repo.deletedMealPlans, isEmpty);
+      expect(changed, 1);
+    });
   });
 
-  group('createFamilyTask & FamilyTaskSheet', () {
+  group('AC-5: createFamilyTask và FamilyTaskSheet', () {
     testWidgets(
       'createFamilyTask opens FamilyTaskSheet prefilled, lets user pick assignee and saves',
       (tester) async {
@@ -502,7 +701,7 @@ void main() {
     );
   });
 
-  group('updateTask', () {
+  group('AC-5: updateTask', () {
     testWidgets(
       'shows completion summary and calls update handler on confirm',
       (tester) async {
@@ -598,7 +797,7 @@ void main() {
     );
   });
 
-  group('Review Focus #5: delete confirmation dialogs & family guard', () {
+  group('AC-5: xác nhận xóa và kiểm tra gia đình', () {
     testWidgets(
       'deleteMealPlan shows red button, opens AlertDialog; Hủy does not delete, Xóa deletes',
       (tester) async {
@@ -700,11 +899,19 @@ void main() {
       },
     );
 
-    test(
+    testWidgets(
       'refuses executing all CRUD actions when activeFamilyId changed',
-      () async {
+      (tester) async {
         final repo = _CrudMockRepository()..familyId = 'family-a';
-        final controller = AssistantController(repository: repo);
+        final tasks = FakeAssistantTaskActions();
+        final registry = ActionProposalRegistry.standard(
+          actions: actionControllerFor(repo, assistantControllerFor(repo)),
+          mealPlans: repo,
+          tasks: tasks,
+          recipes: FakeAssistantRecipeActions(),
+          onMealPlanChanged: () {},
+        );
+        final context = await pumpChatContext(tester);
         final tomorrow = _tomorrow();
 
         // Đổi gia đình đang chọn trong app.
@@ -745,42 +952,28 @@ void main() {
           targetLabel: 'Lau nhà',
         );
 
-        final resAdd = await controller.confirmMealPlanAction(addUnsaved);
-        final resUpdateMeal = await controller.confirmMealPlanAction(
+        final all = [
+          addUnsaved,
           updateMeal,
-        );
-        final resDeleteMeal = await controller.confirmMealPlanAction(
           deleteMeal,
-        );
-
-        var updateTaskCalled = false;
-        final resUpdateTask = await controller.confirmUpdateTaskAction(
           updateTask,
-          (_) async => updateTaskCalled = true,
-        );
-
-        var deleteTaskCalled = false;
-        final resDeleteTask = await controller.confirmDeleteTaskAction(
           deleteTask,
-          (_) async => deleteTaskCalled = true,
-        );
+        ];
+        for (final action in all) {
+          // ignore: use_build_context_synchronously
+          await registry.handlerFor(action.kind)!.confirm(context, action);
+        }
 
-        expect(resAdd.done, isFalse);
-        expect(resAdd.message, AssistantFailure.familyChangedMessage);
-        expect(resUpdateMeal.done, isFalse);
-        expect(resUpdateMeal.message, AssistantFailure.familyChangedMessage);
-        expect(resDeleteMeal.done, isFalse);
-        expect(resDeleteMeal.message, AssistantFailure.familyChangedMessage);
-        expect(resUpdateTask.done, isFalse);
-        expect(resUpdateTask.message, AssistantFailure.familyChangedMessage);
-        expect(resDeleteTask.done, isFalse);
-        expect(resDeleteTask.message, AssistantFailure.familyChangedMessage);
+        for (final action in all) {
+          expect(action.status, ActionStatus.failed, reason: '${action.kind}');
+          expect(action.note, AssistantFailure.familyChangedMessage);
+        }
 
         expect(repo.addedMeals, isEmpty);
-        expect(repo.updatedMealPlans, isEmpty);
+        expect(repo.changedMeals, isEmpty);
         expect(repo.deletedMealPlans, isEmpty);
-        expect(updateTaskCalled, isFalse);
-        expect(deleteTaskCalled, isFalse);
+        expect(tasks.updated, isEmpty);
+        expect(tasks.deleted, isEmpty);
       },
     );
   });

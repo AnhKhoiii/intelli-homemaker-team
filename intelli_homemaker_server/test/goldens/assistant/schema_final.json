@@ -1,0 +1,289 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "allergyApplied": {
+      "type": "boolean"
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "useSoon": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "have": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ref",
+          "name",
+          "reason",
+          "useSoon",
+          "have",
+          "missing"
+        ]
+      }
+    },
+    "fridgeChanges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "add",
+              "deduct",
+              "update",
+              "delete"
+            ]
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "name",
+          "quantity",
+          "unit",
+          "expiry"
+        ]
+      }
+    },
+    "cookedRecipeRef": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "addToMealPlan",
+              "updateMealPlan",
+              "deleteMealPlan",
+              "createShoppingTask",
+              "createFamilyTask",
+              "updateTask",
+              "deleteTask",
+              "createRecipe",
+              "updateRecipe",
+              "deleteRecipe"
+            ]
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetDish": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "date": {
+            "type": "string"
+          },
+          "mealType": {
+            "type": "string"
+          },
+          "isCompleted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "recipeDraft": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mealType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "prepTimeMinutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "servings": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "ingredients": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "quantity",
+                    "unit"
+                  ]
+                }
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "mealType",
+              "prepTimeMinutes",
+              "servings",
+              "ingredients",
+              "steps"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "ref",
+          "targetRef",
+          "targetDish",
+          "name",
+          "title",
+          "description",
+          "missing",
+          "date",
+          "mealType",
+          "isCompleted",
+          "recipeDraft"
+        ]
+      }
+    }
+  },
+  "required": [
+    "text",
+    "allergyApplied",
+    "suggestions",
+    "fridgeChanges",
+    "cookedRecipeRef",
+    "actions"
+  ]
+}

@@ -6,6 +6,7 @@ fields:
   version: int
   consentedAt: DateTime
   revokedAt: DateTime?
+  recipientId: String, default='gemini'
 
 indexes:
   ai_consent_app_user_unique_idx:

@@ -16,6 +16,8 @@ import 'dart:io' as _idi;
 import 'dart:typed_data' as _idt;
 import 'package:intelli_homemaker_server/src/generated/app_user.dart'
     as _ifdf3km9;
+import 'package:intelli_homemaker_server/src/generated/assistant/assistant_consent_view.dart'
+    as _ithp672n;
 import 'package:intelli_homemaker_server/src/generated/assistant/assistant_conversation_summary.dart'
     as _ig7kagqi;
 import 'package:intelli_homemaker_server/src/generated/assistant/assistant_conversation_view.dart'
@@ -26,6 +28,8 @@ import 'package:intelli_homemaker_server/src/generated/assistant/assistant_reply
     as _imlpsfn7;
 import 'package:intelli_homemaker_server/src/generated/assistant/assistant_settings_view.dart'
     as _ix9qh79b;
+import 'package:intelli_homemaker_server/src/generated/assistant/meal_dish_ref.dart'
+    as _ipwdhb6s;
 import 'package:intelli_homemaker_server/src/generated/category.dart'
     as _ipqjuy63;
 import 'package:intelli_homemaker_server/src/generated/category_food_item.dart'
@@ -48,6 +52,10 @@ import 'package:intelli_homemaker_server/src/generated/fridge_Item.dart'
     as _iopgzxz2;
 import 'package:intelli_homemaker_server/src/generated/future_calls.dart'
     as _iyopy522;
+import 'package:intelli_homemaker_server/src/generated/meal_plan_change/meal_plan_change.dart'
+    as _iu8gpn55;
+import 'package:intelli_homemaker_server/src/generated/meal_plan_change/meal_plan_change_result.dart'
+    as _iuv4v14o;
 import 'package:intelli_homemaker_server/src/generated/meal_plan_entry.dart'
     as _iex3noqm;
 import 'package:intelli_homemaker_server/src/generated/meal_recipe.dart'
@@ -640,7 +648,7 @@ class _AssistantEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Future<bool> getConsentStatus(
+  _ida.Future<_ithp672n.AssistantConsentView> getConsentStatus(
     _ist.TestSessionBuilder sessionBuilder,
   ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
@@ -662,7 +670,7 @@ class _AssistantEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<bool>);
+                as _ida.Future<_ithp672n.AssistantConsentView>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -670,7 +678,10 @@ class _AssistantEndpoint {
     });
   }
 
-  _ida.Future<void> giveConsent(_ist.TestSessionBuilder sessionBuilder) async {
+  _ida.Future<void> giveConsent(
+    _ist.TestSessionBuilder sessionBuilder,
+    String recipientId,
+  ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -682,7 +693,7 @@ class _AssistantEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'assistant',
           methodName: 'giveConsent',
-          parameters: _ist.testObjectToJson({}),
+          parameters: _ist.testObjectToJson({'recipientId': recipientId}),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -2247,6 +2258,74 @@ class _MealPlanEntryEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<bool>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iuv4v14o.MealPlanChangeResult> applyChange(
+    _ist.TestSessionBuilder sessionBuilder,
+    _iu8gpn55.MealPlanChange change,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'mealPlanEntry',
+            method: 'applyChange',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'mealPlanEntry',
+          methodName: 'applyChange',
+          parameters: _ist.testObjectToJson({'change': change}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iuv4v14o.MealPlanChangeResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> removeDish(
+    _ist.TestSessionBuilder sessionBuilder,
+    _is.UuidValue familyGroupId,
+    _is.UuidValue entryId,
+    _ipwdhb6s.MealDishRef dish,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'mealPlanEntry',
+            method: 'removeDish',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'mealPlanEntry',
+          methodName: 'removeDish',
+          parameters: _ist.testObjectToJson({
+            'familyGroupId': familyGroupId,
+            'entryId': entryId,
+            'dish': dish,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

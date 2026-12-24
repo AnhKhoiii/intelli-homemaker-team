@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/application/assistant_controller.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/application/action_proposal_controller.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/assistant_failure.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/chat_message.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/action_proposal_card.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/meal_suggestion_card.dart';
 import 'package:intelli_homemaker_flutter/features/meal_plan/domain/meal_type.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/domain/task_draft.dart';
+import '../support/assistant_controllers.dart';
+import '../support/assistant_chat_harness.dart';
 
 DateTime _tomorrow() {
   final now = DateTime.now();
@@ -69,7 +70,7 @@ Future<void> _openChatAndAsk(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      home: AssistantChatScreen(
+      home: buildAssistantChat(
         repository: repository,
         onGoToFamily: () {},
         familyName: familyName,
@@ -89,7 +90,7 @@ void main() {
   group('family binding', () {
     test('the chat keeps the family it was opened with', () async {
       final repository = _Repository()..familyId = 'family-a';
-      final controller = AssistantController(repository: repository);
+      final controller = assistantControllerFor(repository);
       await controller.send('một');
 
       repository.familyId = 'family-b';
@@ -105,7 +106,7 @@ void main() {
 
     test('opening after the family changed loads nothing', () async {
       final repository = _Repository()..familyId = 'family-a';
-      final controller = AssistantController(repository: repository);
+      final controller = assistantControllerFor(repository);
       repository.familyId = 'family-b';
 
       await controller.open();
@@ -127,7 +128,10 @@ void main() {
 
     test('adds once into the chat family, then reports a duplicate', () async {
       final repository = _Repository()..familyId = 'family-a';
-      final controller = AssistantController(repository: repository);
+      final controller = actionControllerFor(
+        repository,
+        assistantControllerFor(repository),
+      );
 
       final first = await controller.addToMealPlan(
         withRecipe,
@@ -147,7 +151,10 @@ void main() {
 
     test('dishes without a recipe and a changed family are refused', () async {
       final repository = _Repository()..familyId = 'family-a';
-      final controller = AssistantController(repository: repository);
+      final controller = actionControllerFor(
+        repository,
+        assistantControllerFor(repository),
+      );
 
       expect(
         await controller.addToMealPlan(

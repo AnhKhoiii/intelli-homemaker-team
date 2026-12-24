@@ -64,6 +64,8 @@ mealPlanEntry:
   - create:
   - update:
   - delete:
+  - applyChange:
+  - removeDish:
 mealRecipe:
   - create:
   - update:

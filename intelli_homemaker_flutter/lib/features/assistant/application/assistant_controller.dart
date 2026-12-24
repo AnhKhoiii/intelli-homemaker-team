@@ -1,48 +1,46 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
-import '../../meal_plan/domain/meal_type.dart';
-import '../data/assistant_repository.dart';
+import '../data/assistant_chat_repository.dart';
+import '../data/assistant_consent_repository.dart';
+import '../data/assistant_conversation_repository.dart';
 import '../domain/assistant_failure.dart';
 import '../domain/chat_message.dart';
+import '../domain/consent_status.dart';
 import '../domain/fridge_proposal.dart';
 import '../domain/quota_status.dart';
 
 enum ConsentState { loading, loadFailed, required, granted }
 
-/// Kết quả bấm "Thêm vào lịch ăn" trên một thẻ món.
-enum AddToMealPlanOutcome {
-  added,
-  alreadyPlanned,
-
-  /// Món AI tự nghĩ, chưa có công thức trong app.
-  noRecipe,
-
-  /// Gia đình đang dùng đã đổi sau khi mở màn chat.
-  familyChanged,
-  failed,
-}
-
-/// Trạng thái một màn chat với trợ lý bếp, đồng bộ cuộc trò chuyện với máy chủ.
+/// Trạng thái một màn chat với trợ lý bếp: đồng ý, tin nhắn, cuộc trò chuyện
+/// và lượt hỏi, đồng bộ với máy chủ. Thẻ tủ lạnh và các đề xuất do
+/// `FridgeProposalController` và `ActionProposalController` giữ.
 class AssistantController extends ChangeNotifier {
   /// Gia đình của màn chat được chốt ngay lúc tạo controller, tức lúc mở màn.
-  AssistantController({required this._repository, this.onFridgeChanged})
-    : familyGroupId = _repository.activeFamilyId;
+  AssistantController({
+    required this._consents,
+    required this._chat,
+    required this._conversations,
+    required this._activeFamilyId,
+  }) : familyGroupId = _activeFamilyId();
 
   /// Gia đình mà mọi câu hỏi và thao tác của màn chat này thuộc về. `null`
   /// khi mở màn lúc chưa chọn gia đình.
   final String? familyGroupId;
-
-  /// Gọi sau khi tủ của gia đình đó đã được ghi, kể cả khi đã rời màn chat.
-  final void Function(String familyGroupId)? onFridgeChanged;
 
   static const int maxQuestionLength = 500;
   static const int _maxRecentRecipes = 5;
   static const String loadFailedMessage =
       'Không tải được cuộc trò chuyện. Thử lại nhé.';
 
-  final AssistantRepository _repository;
+  final AssistantConsentRepository _consents;
+  final AssistantChatRepository _chat;
+  final AssistantConversationRepository _conversations;
+  final String? Function() _activeFamilyId;
   final List<ChatMessage> _messages = [];
   ConsentState _consent = ConsentState.loading;
+  AssistantRecipient _recipient = AssistantRecipient.gemini;
   bool _isSending = false;
   bool _isLoadingConversation = false;
   bool _isDisposed = false;
@@ -65,8 +63,11 @@ class AssistantController extends ChangeNotifier {
 
   /// Gia đình đang dùng trong app vẫn là gia đình của màn chat.
   bool get isFamilyCurrent =>
-      familyGroupId != null && familyGroupId == _repository.activeFamilyId;
+      familyGroupId != null && familyGroupId == _activeFamilyId();
   ConsentState get consent => _consent;
+
+  /// Nơi nhận dữ liệu máy chủ đang cấu hình, để `ConsentCard` nêu đúng.
+  AssistantRecipient get recipient => _recipient;
   bool get isSending => _isSending;
   bool get isLoadingConversation => _isLoadingConversation;
   String? get conversationId => _conversationId;
@@ -82,6 +83,14 @@ class AssistantController extends ChangeNotifier {
 
   bool get canSend => !_isSending && !_isLoadingConversation && !isQuotaBlocked;
 
+  /// Đã có thẻ tủ lạnh mới hơn [proposal] trong cuộc trò chuyện. Thẻ không
+  /// còn trong danh sách thì trả `false`.
+  bool hasNewerProposal(FridgeProposal proposal) {
+    final cards = [for (final message in _messages) ?message.fridgeProposal];
+    final index = cards.indexOf(proposal);
+    return index >= 0 && index < cards.length - 1;
+  }
+
   /// Câu dưới ô nhập. `null` thì không hiện.
   String? get quotaLine => _quota?.line ?? _quotaBlockedMessage;
 
@@ -96,7 +105,7 @@ class AssistantController extends ChangeNotifier {
     if (!hasActiveFamily) return;
     final sentAt = _answerSeq;
     try {
-      final quota = await _repository.getQuota();
+      final quota = await _chat.getQuota();
       if (sentAt != _answerSeq) return;
       _quota = quota;
       _quotaBlockedMessage = null;
@@ -111,9 +120,7 @@ class AssistantController extends ChangeNotifier {
     _consent = ConsentState.loading;
     _notify();
     try {
-      _consent = await _repository.getConsentStatus()
-          ? ConsentState.granted
-          : ConsentState.required;
+      _applyConsent(await _consents.getConsentStatus());
     } catch (_) {
       _consent = ConsentState.loadFailed;
     }
@@ -137,7 +144,7 @@ class AssistantController extends ChangeNotifier {
     try {
       String? targetId = conversationId;
       if (targetId == null) {
-        final list = await _repository.listConversations();
+        final list = await _conversations.listConversations();
         if (seq != _conversationSeq) return;
         if (list.isEmpty) {
           _conversationId = null;
@@ -147,7 +154,7 @@ class AssistantController extends ChangeNotifier {
         targetId = list.first.id;
       }
 
-      final detail = await _repository.loadConversation(targetId);
+      final detail = await _conversations.loadConversation(targetId);
       if (seq != _conversationSeq) return;
       _conversationId = detail.id;
       _messages
@@ -173,6 +180,23 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
+  /// Mở lại màn chat sau khi người dùng vừa đồng ý.
+  ///
+  /// Câu hỏi bị từ chối vì chưa đồng ý không có trong lịch sử ở máy chủ, nên
+  /// được giữ lại ở đúng cuộc trò chuyện của nó để người dùng gửi lại.
+  Future<void> resumeAfterConsent() async {
+    final last = _messages.lastOrNull;
+    if (last == null || !last.canRetry) return open();
+    final id = _conversationId;
+    // Cuộc mới chưa được lưu: không có gì để tải.
+    if (id == null) return;
+    final seq = _conversationSeq + 1;
+    await open(conversationId: id);
+    if (seq != _conversationSeq || _messages.contains(last)) return;
+    _messages.add(last);
+    _notify();
+  }
+
   void _resetConversation() {
     _conversationSeq++;
     _conversationId = null;
@@ -188,10 +212,33 @@ class AssistantController extends ChangeNotifier {
     _notify();
   }
 
-  /// `false` khi không lưu được sự đồng ý.
+  void _applyConsent(ConsentStatus status) {
+    _recipient = status.recipient;
+    _consent = status.granted ? ConsentState.granted : ConsentState.required;
+  }
+
+  /// Tải lại nơi nhận mà không che màn chat. Lỗi thì giữ thẻ đang có.
+  Future<void> _refreshConsent() async {
+    try {
+      _applyConsent(await _consents.getConsentStatus());
+    } catch (_) {
+      return;
+    }
+    _notify();
+  }
+
+  /// `false` khi không lưu được sự đồng ý. Nơi nhận đã đổi thì không lưu gì,
+  /// thẻ được thay bằng thẻ mới kèm một câu báo, và kết quả là `true` vì
+  /// việc này đã được xử lý.
   Future<bool> giveConsent() async {
     try {
-      await _repository.giveConsent();
+      await _consents.giveConsent(_recipient.id);
+    } on AssistantFailure catch (failure) {
+      if (failure.kind != AssistantFailureKind.recipientChanged) return false;
+      _notice = failure.message;
+      await _refreshConsent();
+      _notify();
+      return true;
     } catch (_) {
       return false;
     }
@@ -203,7 +250,7 @@ class AssistantController extends ChangeNotifier {
   /// `false` khi không rút lại được.
   Future<bool> revokeConsent() async {
     try {
-      await _repository.revokeConsent();
+      await _consents.revokeConsent();
     } catch (_) {
       return false;
     }
@@ -247,7 +294,7 @@ class AssistantController extends ChangeNotifier {
     _isSending = true;
     _notify();
     try {
-      final reply = await _repository.ask(
+      final reply = await _chat.ask(
         conversationId: _conversationId,
         question: question.text,
         recentRecipeIds: recentRecipeIds,
@@ -281,6 +328,7 @@ class AssistantController extends ChangeNotifier {
         ),
       );
     } on AssistantFailure catch (failure) {
+      _reloadQuotaAfterUnavailable(failure.kind);
       if (seq != _conversationSeq) return;
       if (failure.kind == AssistantFailureKind.conversationNotFound) {
         _conversationId = null;
@@ -293,12 +341,15 @@ class AssistantController extends ChangeNotifier {
             failure.kind == AssistantFailureKind.consentRequired;
         if (failure.kind == AssistantFailureKind.consentRequired) {
           _consent = ConsentState.required;
+          // Nơi nhận có thể đã đổi: lấy lại để thẻ nêu đúng.
+          unawaited(_refreshConsent());
         }
         if (failure.kind == AssistantFailureKind.quotaExceeded) {
           _markExhausted(failure.message);
         }
       }
     } catch (_) {
+      _reloadQuotaAfterUnavailable(AssistantFailureKind.unavailable);
       if (seq != _conversationSeq) return;
       question
         ..error = AssistantFailure.unavailableMessage
@@ -311,371 +362,12 @@ class AssistantController extends ChangeNotifier {
     }
   }
 
-  void removeProposalLine(FridgeProposal proposal, FridgeProposalLine line) {
-    if (!proposal.isEditing) return;
-    proposal
-      ..lines.remove(line)
-      ..failedLines.remove(line)
-      ..error = null;
-    _notify();
-  }
-
-  /// Áp [change] lên một dòng của thẻ còn sửa được.
-  void editLine(
-    FridgeProposal proposal,
-    FridgeProposalLine line,
-    VoidCallback change,
-  ) {
-    if (!proposal.isEditing) return;
-    change();
-    proposal
-      ..failedLines.remove(line)
-      ..error = null;
-    _notify();
-  }
-
-  Future<List<FridgeFood>> searchFoods(String query) =>
-      _repository.searchFoods(query);
-
-  /// Đổi dòng tủ bắt đầu trừ.
-  void selectStockRow(
-    FridgeProposal proposal,
-    FridgeProposalLine line,
-    String rowId,
-  ) => editLine(proposal, line, () => line.fridgeItemId = rowId);
-
-  void dismissProposal(FridgeProposal proposal) {
-    if (!proposal.isEditing) return;
-    proposal.status = FridgeProposalStatus.dismissed;
-    _notify();
-  }
-
-  /// Ghi vào tủ. Trạng thái `sending` chặn việc bấm hai lần.
-  Future<void> confirmProposal(FridgeProposal proposal) async {
-    if (!proposal.canConfirm) return;
-    final sent = proposal.sendableLines;
-    proposal
-      ..failedLines.clear()
-      ..status = FridgeProposalStatus.sending
-      ..error = null;
-    _notify();
-    try {
-      proposal.result = await _repository.applyFridgeChanges(proposal);
-      proposal.status = FridgeProposalStatus.applied;
-      onFridgeChanged?.call(proposal.familyGroupId);
-    } on FridgeApplyFailure catch (failure) {
-      proposal
-        ..failedLines.addAll([
-          for (final index in failure.lineIndexes)
-            if (index >= 0 && index < sent.length) sent[index],
-        ])
-        ..status = _statusAfterFailure(proposal)
-        ..error = failure.message;
-    } catch (_) {
-      proposal
-        ..status = _statusAfterFailure(proposal)
-        ..error = FridgeApplyFailure.retryMessage;
-    }
-    _notify();
-  }
-
-  /// Trong lúc chờ server mà đã có thẻ mới hơn thì thẻ này không mở lại.
-  FridgeProposalStatus _statusAfterFailure(FridgeProposal proposal) {
-    final cards = [for (final message in _messages) ?message.fridgeProposal];
-    final index = cards.indexOf(proposal);
-    return index >= 0 && index < cards.length - 1
-        ? FridgeProposalStatus.superseded
-        : FridgeProposalStatus.editing;
-  }
-
-  /// Thêm món của [suggestion] vào lịch ăn của gia đình màn chat. Không gọi
-  /// AI nên không tốn lượt hỏi.
-  Future<AddToMealPlanOutcome> addToMealPlan(
-    MealSuggestionView suggestion, {
-    required DateTime date,
-    required MealType mealType,
-    bool allowUnsaved = false,
-  }) async {
-    final recipeId = suggestion.recipeId;
-    if (!allowUnsaved && recipeId == null) return AddToMealPlanOutcome.noRecipe;
-    final familyId = familyGroupId;
-    if (familyId == null || !isFamilyCurrent) {
-      return AddToMealPlanOutcome.familyChanged;
-    }
-    try {
-      final result = await _repository.addRecipeToMealPlan(
-        familyGroupId: familyId,
-        recipeId: recipeId,
-        recipeName: suggestion.name,
-        date: date,
-        mealType: mealType,
-      );
-      return switch (result) {
-        MealPlanAddResult.added => AddToMealPlanOutcome.added,
-        MealPlanAddResult.alreadyPlanned => AddToMealPlanOutcome.alreadyPlanned,
-      };
-    } catch (_) {
-      return AddToMealPlanOutcome.failed;
-    }
-  }
-
-  /// Thực thi các đề xuất thao tác lịch ăn (`addToMealPlan`, `updateMealPlan`,
-  /// `deleteMealPlan`) sau khi người dùng bấm xác nhận.
-  Future<({bool done, String message})> confirmMealPlanAction(
-    AssistantActionView action,
-  ) async {
-    if (action.status == ActionStatus.working ||
-        action.status == ActionStatus.done) {
-      return (done: false, message: '');
-    }
-
-    switch (action.kind) {
-      case AssistantActionKind.addToMealPlan:
-        final date = action.date;
-        if (date == null) {
-          return _failAction(action, AssistantFailure.mealPlanFailedMessage);
-        }
-        action
-          ..status = ActionStatus.working
-          ..note = null;
-        _notify();
-        final outcome = await addToMealPlan(
-          action.meal,
-          date: date,
-          mealType: action.mealType ?? MealType.lunch,
-          allowUnsaved: action.isUnsavedMeal,
-        );
-        final (done, message) = switch (outcome) {
-          AddToMealPlanOutcome.added => (true, 'Đã thêm vào lịch ăn.'),
-          AddToMealPlanOutcome.alreadyPlanned => (
-            true,
-            'Món này đã có trong lịch ăn.',
-          ),
-          AddToMealPlanOutcome.noRecipe => (
-            false,
-            'Món này chưa có công thức để thêm vào lịch ăn.',
-          ),
-          AddToMealPlanOutcome.familyChanged => (
-            false,
-            AssistantFailure.familyChangedMessage,
-          ),
-          AddToMealPlanOutcome.failed => (
-            false,
-            AssistantFailure.mealPlanFailedMessage,
-          ),
-        };
-        action
-          ..status = done ? ActionStatus.done : ActionStatus.failed
-          ..note = message;
-        _notify();
-        return (done: done, message: message);
-
-      case AssistantActionKind.updateMealPlan:
-        final entryId = action.targetId;
-        final date = action.date;
-        if (entryId == null || date == null) {
-          return _failAction(
-            action,
-            AssistantFailure.mealPlanUpdateFailedMessage,
-          );
-        }
-        return _runConfirmedAction(
-          action,
-          fallbackErrorMessage: AssistantFailure.mealPlanUpdateFailedMessage,
-          execute: (familyId) async {
-            await _repository.updateMealPlanEntry(
-              familyGroupId: familyId,
-              entryId: entryId,
-              date: date,
-              mealType: action.mealType,
-              recipeId: action.meal.recipeId,
-              dishName: action.meal.name,
-              isUnsavedMeal: action.isUnsavedMeal,
-            );
-            return 'Đã cập nhật lịch ăn.';
-          },
-        );
-
-      case AssistantActionKind.deleteMealPlan:
-        final entryId = action.targetId;
-        if (entryId == null) {
-          return _failAction(
-            action,
-            AssistantFailure.mealPlanDeleteFailedMessage,
-          );
-        }
-        return _runConfirmedAction(
-          action,
-          fallbackErrorMessage: AssistantFailure.mealPlanDeleteFailedMessage,
-          execute: (familyId) async {
-            await _repository.deleteMealPlanEntry(
-              familyGroupId: familyId,
-              entryId: entryId,
-            );
-            return 'Đã xóa lịch ăn.';
-          },
-        );
-
-      case AssistantActionKind.createShoppingTask:
-      case AssistantActionKind.createFamilyTask:
-      case AssistantActionKind.updateTask:
-      case AssistantActionKind.deleteTask:
-      case AssistantActionKind.createRecipe:
-      case AssistantActionKind.updateRecipe:
-      case AssistantActionKind.deleteRecipe:
-        return (done: false, message: '');
-    }
-  }
-
-  /// Thực thi đề xuất cập nhật công việc sau khi người dùng xác nhận.
-  Future<({bool done, String message})> confirmUpdateTaskAction(
-    AssistantActionView action,
-    Future<void> Function(AssistantActionView action) onUpdateTask,
-  ) {
-    if (action.kind != AssistantActionKind.updateTask ||
-        action.targetId == null) {
-      return Future.value((done: false, message: ''));
-    }
-    return _runConfirmedAction(
-      action,
-      fallbackErrorMessage: AssistantFailure.taskUpdateFailedMessage,
-      execute: (_) async {
-        await onUpdateTask(action);
-        return action.isCompleted == true
-            ? 'Đã đánh dấu hoàn thành.'
-            : 'Đã cập nhật công việc.';
-      },
-    );
-  }
-
-  /// Thực thi đề xuất xóa công việc sau khi người dùng xác nhận trong hộp thoại.
-  Future<({bool done, String message})> confirmDeleteTaskAction(
-    AssistantActionView action,
-    Future<void> Function(String taskId) onDeleteTask,
-  ) {
-    final targetId = action.targetId;
-    if (action.kind != AssistantActionKind.deleteTask || targetId == null) {
-      return Future.value((done: false, message: ''));
-    }
-    return _runConfirmedAction(
-      action,
-      fallbackErrorMessage: AssistantFailure.taskDeleteFailedMessage,
-      execute: (_) async {
-        await onDeleteTask(targetId);
-        return 'Đã xóa công việc.';
-      },
-    );
-  }
-
-  /// Thực thi đề xuất tạo công thức mới sau khi người dùng xác nhận trong sheet.
-  Future<({bool done, String message})> confirmCreateRecipeAction(
-    AssistantActionView action,
-    Future<void> Function() onCreateRecipe,
-  ) {
-    if (action.kind != AssistantActionKind.createRecipe) {
-      return Future.value((done: false, message: ''));
-    }
-    return _runConfirmedAction(
-      action,
-      fallbackErrorMessage: AssistantFailure.recipeCreateFailedMessage,
-      execute: (_) async {
-        await onCreateRecipe();
-        return 'Đã lưu công thức.';
-      },
-    );
-  }
-
-  /// Thực thi đề xuất cập nhật công thức sau khi người dùng xác nhận trong sheet.
-  Future<({bool done, String message})> confirmUpdateRecipeAction(
-    AssistantActionView action,
-    Future<void> Function(String recipeId) onUpdateRecipe,
-  ) {
-    final targetId = action.targetId;
-    if (action.kind != AssistantActionKind.updateRecipe || targetId == null) {
-      return Future.value((done: false, message: ''));
-    }
-    return _runConfirmedAction(
-      action,
-      fallbackErrorMessage: AssistantFailure.recipeUpdateFailedMessage,
-      execute: (_) async {
-        await onUpdateRecipe(targetId);
-        return 'Đã cập nhật công thức.';
-      },
-    );
-  }
-
-  /// Thực thi đề xuất xóa công thức sau khi người dùng xác nhận trong hộp thoại.
-  Future<({bool done, String message})> confirmDeleteRecipeAction(
-    AssistantActionView action,
-    Future<void> Function(String recipeId) onDeleteRecipe,
-  ) {
-    final targetId = action.targetId;
-    if (action.kind != AssistantActionKind.deleteRecipe || targetId == null) {
-      return Future.value((done: false, message: ''));
-    }
-    return _runConfirmedAction(
-      action,
-      fallbackErrorMessage: AssistantFailure.recipeDeleteFailedMessage,
-      execute: (_) async {
-        await onDeleteRecipe(targetId);
-        return 'Đã xóa công thức.';
-      },
-    );
-  }
-
-  Future<({bool done, String message})> _runConfirmedAction(
-    AssistantActionView action, {
-    required Future<String> Function(String familyId) execute,
-    required String fallbackErrorMessage,
-  }) async {
-    if (action.status == ActionStatus.working ||
-        action.status == ActionStatus.done) {
-      return (done: false, message: '');
-    }
-    final familyId = familyGroupId;
-    if (familyId == null || !isFamilyCurrent) {
-      return _failAction(action, AssistantFailure.familyChangedMessage);
-    }
-    action
-      ..status = ActionStatus.working
-      ..note = null;
-    _notify();
-    try {
-      final successNote = await execute(familyId);
-      action
-        ..status = ActionStatus.done
-        ..note = successNote;
-      _notify();
-      return (done: true, message: successNote);
-    } on AssistantFailure catch (failure) {
-      return _failAction(action, failure.message);
-    } catch (_) {
-      return _failAction(action, fallbackErrorMessage);
-    }
-  }
-
-  ({bool done, String message}) _failAction(
-    AssistantActionView action,
-    String message,
-  ) {
-    action
-      ..status = ActionStatus.failed
-      ..note = message;
-    _notify();
-    return (done: false, message: message);
-  }
-
-  /// Đánh dấu một đề xuất đã xong ở nơi khác (ví dụ sheet đi chợ / việc nhà).
-  void markActionDone(AssistantActionView action, String note) {
-    action
-      ..status = ActionStatus.done
-      ..note = note;
-    _notify();
-  }
-
-  /// Đánh dấu một đề xuất thất bại (ví dụ khi đã đổi gia đình).
-  void markActionFailed(AssistantActionView action, String note) {
-    _failAction(action, note);
+  /// Sau lỗi kết nối hoặc lỗi AI, máy chủ có thể đã trả lại lượt (hoặc vẫn
+  /// đang trả lời), nên đọc lại số lượt. Làm cả khi người dùng đã sang cuộc
+  /// trò chuyện khác. Số này có thể cũ tới câu hỏi sau, và điều đó chấp nhận
+  /// được.
+  void _reloadQuotaAfterUnavailable(AssistantFailureKind kind) {
+    if (kind == AssistantFailureKind.unavailable) unawaited(loadQuota());
   }
 
   void _markExhausted(String message) {

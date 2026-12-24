@@ -1,7 +1,6 @@
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
     as protocol;
 
-import '../../../client.dart' as app_client;
 import '../../../shared/utils/catalog_fetch_helper.dart';
 import '../../../shared/utils/vietnam_date.dart';
 import '../domain/food_catalog_item.dart';
@@ -13,14 +12,14 @@ import 'fridge_repository.dart';
 /// Repository quản lý thực phẩm trong tủ lạnh kết nối Serverpod Endpoint ([FridgeItemEndpoint]).
 class ServerpodFridgeRepository implements FridgeRepository {
   ServerpodFridgeRepository({
-    this.client,
+    required this.client,
     this.activeFamilyGroupIdProvider,
   });
 
-  final protocol.Client? client;
+  final protocol.Client client;
   final protocol.UuidValue? Function()? activeFamilyGroupIdProvider;
 
-  protocol.Client get _client => client ?? app_client.client;
+  protocol.Client get _client => client;
 
   ReminderPreferences _preferences = const ReminderPreferences();
   List<protocol.MeasuringUnit>? _cachedUnits;

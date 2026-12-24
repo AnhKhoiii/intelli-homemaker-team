@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/application/assistant_controller.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/application/fridge_proposal_controller.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/chat_message.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/fridge_proposal.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/fridge_proposal_card.dart';
 import 'package:intelli_homemaker_flutter/shared/theme/app_theme.dart';
+import '../support/assistant_controllers.dart';
+import '../support/assistant_chat_harness.dart';
 
 class _Repository extends MockAssistantRepository {
   _Repository() : super(consented: true);
@@ -50,20 +52,23 @@ class _Repository extends MockAssistantRepository {
 void main() {
   late _Repository repository;
   late List<String> changed;
-  late AssistantController controller;
+  late AssistantController chat;
+  late FridgeProposalController controller;
 
   setUp(() {
     repository = _Repository();
     changed = [];
-    controller = AssistantController(
-      repository: repository,
+    chat = assistantControllerFor(repository);
+    controller = fridgeControllerFor(
+      repository,
+      chat: chat,
       onFridgeChanged: changed.add,
     );
   });
 
   Future<FridgeProposal> propose() async {
-    await controller.send('Tôi vừa mua thịt');
-    return controller.messages.last.fridgeProposal!;
+    await chat.send('Tôi vừa mua thịt');
+    return chat.messages.last.fridgeProposal!;
   }
 
   test('bấm xác nhận hai lần chỉ ghi một lần và báo tủ đổi', () async {
@@ -278,9 +283,9 @@ void main() {
   });
 
   test('gửi công thức của các thẻ món đang hiện ở lượt sau', () async {
-    await controller.send('Hôm nay nấu gì');
-    await controller.send('Tôi nấu xong rồi');
-    await controller.send('Tủ còn gì');
+    await chat.send('Hôm nay nấu gì');
+    await chat.send('Tôi nấu xong rồi');
+    await chat.send('Tủ còn gì');
 
     expect(repository.recentRecipeIds, [
       <String>[],
@@ -318,7 +323,7 @@ void main() {
   testWidgets('thẻ hiện dòng thêm và đổi chữ sau khi xác nhận', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: AssistantChatScreen(
+        home: buildAssistantChat(
           repository: repository,
           onGoToFamily: () {},
           onFridgeChanged: changed.add,

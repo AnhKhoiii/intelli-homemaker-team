@@ -1,3 +1,4 @@
+import 'package:intelli_homemaker_server/src/services/app_user_service.dart';
 import 'package:intelli_homemaker_server/src/services/service_exceptions.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
@@ -11,6 +12,11 @@ import 'package:serverpod_auth_idp_server/core.dart';
 /// - `removeUserImage(session)`: Xóa ảnh đại diện.
 /// - `setUserImage(session, image)`: Cập nhật ảnh đại diện dạng bytes.
 class UserProfileEndpoint extends UserProfileEditBaseEndpoint {
+  UserProfileEndpoint({AppUserService? appUsers})
+    : _appUsers = appUsers ?? AppUserService();
+
+  final AppUserService _appUsers;
+
   @override
   bool get requireLogin => true;
 
@@ -24,11 +30,7 @@ class UserProfileEndpoint extends UserProfileEditBaseEndpoint {
   ) async {
     if (await _hasProfile(session, authUserId)) return;
 
-    final account = await EmailAccount.db.findFirstRow(
-      session,
-      where: (t) => t.authUserId.equals(authUserId),
-    );
-    final email = account?.email;
+    final email = await _appUsers.getEmailByAuthUserId(session, authUserId);
     try {
       await userProfiles.createUserProfile(
         session,
@@ -98,19 +100,6 @@ class UserProfileEndpoint extends UserProfileEditBaseEndpoint {
       throw const ForbiddenException('Yêu cầu đăng nhập.');
     }
 
-    try {
-      await AuthServices.instance.authUsers.delete(
-        session,
-        authUserId: authInfo.authUserId,
-      );
-    } on DatabaseException catch (e) {
-      session.log(
-        'Không thể xóa tài khoản ${authInfo.authUserId}: $e',
-        level: LogLevel.warning,
-      );
-      throw const ConflictException(
-        'Không thể xóa tài khoản do đang là trưởng nhóm gia đình hoặc có dữ liệu liên kết.',
-      );
-    }
+    await _appUsers.deleteSelf(session, authInfo.authUserId);
   }
 }

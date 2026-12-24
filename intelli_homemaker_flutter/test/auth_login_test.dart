@@ -1,7 +1,8 @@
+import 'package:intelli_homemaker_flutter/features/auth/data/auth_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/client.dart';
-import 'package:intelli_homemaker_flutter/screens/sign_in_screen.dart';
+import 'package:intelli_homemaker_flutter/features/auth/presentation/sign_in_screen.dart';
 import 'package:intelli_homemaker_flutter/shared/widgets/app_button.dart';
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart';
 
@@ -61,6 +62,7 @@ void main() {
     return MaterialApp(
       home: SignInScreen(
         authClient: authClient,
+        authRepository: const OfflineAuthRepository(),
         signedInBuilder: (_) => child ?? const Text('APP_HOME_CONTENT'),
       ),
     );

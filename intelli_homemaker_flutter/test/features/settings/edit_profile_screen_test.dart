@@ -1,3 +1,5 @@
+import 'package:intelli_homemaker_flutter/features/settings/data/account_repository.dart';
+import 'package:intelli_homemaker_flutter/shared/data/image_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/app/app_theme.dart';
@@ -6,7 +8,10 @@ import 'package:intelli_homemaker_flutter/features/settings/presentation/pages/e
 Widget createEditProfileApp() {
   return MaterialApp(
     theme: AppTheme.lightTheme,
-    home: const EditProfileScreen(),
+    home: EditProfileScreen(
+      accountRepository: MockAccountRepository(),
+      imageRepository: const OfflineImageRepository(),
+    ),
   );
 }
 

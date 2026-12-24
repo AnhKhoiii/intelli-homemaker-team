@@ -14,6 +14,7 @@ import 'package:intelli_homemaker_client/src/protocol/protocol.dart'
     as _ihwr3b3k;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../assistant/assistant_action_type.dart' as _i14p7tmr;
+import '../assistant/meal_dish_ref.dart' as _ishxmtsl;
 import '../assistant/meal_suggestion.dart' as _iz84llzm;
 import '../assistant/recipe_draft_proposal.dart' as _i29lgtwi;
 
@@ -33,6 +34,9 @@ abstract class AssistantAction
     this.isCompleted,
     this.isUnsavedMeal,
     this.recipeDraft,
+    this.targetDish,
+    this.newDish,
+    this.keptDishes,
   });
 
   factory AssistantAction({
@@ -47,6 +51,9 @@ abstract class AssistantAction
     bool? isCompleted,
     bool? isUnsavedMeal,
     _i29lgtwi.RecipeDraftProposal? recipeDraft,
+    _ishxmtsl.MealDishRef? targetDish,
+    _ishxmtsl.MealDishRef? newDish,
+    List<String>? keptDishes,
   }) = _AssistantActionImpl;
 
   factory AssistantAction.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -76,6 +83,21 @@ abstract class AssistantAction
           : _ihwr3b3k.Protocol().deserialize<_i29lgtwi.RecipeDraftProposal>(
               jsonSerialization['recipeDraft'],
             ),
+      targetDish: jsonSerialization['targetDish'] == null
+          ? null
+          : _ihwr3b3k.Protocol().deserialize<_ishxmtsl.MealDishRef>(
+              jsonSerialization['targetDish'],
+            ),
+      newDish: jsonSerialization['newDish'] == null
+          ? null
+          : _ihwr3b3k.Protocol().deserialize<_ishxmtsl.MealDishRef>(
+              jsonSerialization['newDish'],
+            ),
+      keptDishes: jsonSerialization['keptDishes'] == null
+          ? null
+          : _ihwr3b3k.Protocol().deserialize<List<String>>(
+              jsonSerialization['keptDishes'],
+            ),
     );
   }
 
@@ -104,6 +126,15 @@ abstract class AssistantAction
 
   _i29lgtwi.RecipeDraftProposal? recipeDraft;
 
+  /// Món bị chuyển, đổi hoặc bỏ (từ `targetRef`). Rỗng là cả bữa.
+  _ishxmtsl.MealDishRef? targetDish;
+
+  /// Món mới thay cho `targetDish`, hoặc món thêm vào bữa trống.
+  _ishxmtsl.MealDishRef? newDish;
+
+  /// Tên các món giữ nguyên trong bữa, để thẻ nêu rõ.
+  List<String>? keptDishes;
+
   /// Returns a shallow copy of this [AssistantAction]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -119,6 +150,9 @@ abstract class AssistantAction
     bool? isCompleted,
     bool? isUnsavedMeal,
     _i29lgtwi.RecipeDraftProposal? recipeDraft,
+    _ishxmtsl.MealDishRef? targetDish,
+    _ishxmtsl.MealDishRef? newDish,
+    List<String>? keptDishes,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -135,6 +169,9 @@ abstract class AssistantAction
       if (isCompleted != null) 'isCompleted': isCompleted,
       if (isUnsavedMeal != null) 'isUnsavedMeal': isUnsavedMeal,
       if (recipeDraft != null) 'recipeDraft': recipeDraft?.toJson(),
+      if (targetDish != null) 'targetDish': targetDish?.toJson(),
+      if (newDish != null) 'newDish': newDish?.toJson(),
+      if (keptDishes != null) 'keptDishes': keptDishes?.toJson(),
     };
   }
 
@@ -153,6 +190,9 @@ abstract class AssistantAction
       if (isCompleted != null) 'isCompleted': isCompleted,
       if (isUnsavedMeal != null) 'isUnsavedMeal': isUnsavedMeal,
       if (recipeDraft != null) 'recipeDraft': recipeDraft?.toJsonForProtocol(),
+      if (targetDish != null) 'targetDish': targetDish?.toJsonForProtocol(),
+      if (newDish != null) 'newDish': newDish?.toJsonForProtocol(),
+      if (keptDishes != null) 'keptDishes': keptDishes?.toJson(),
     };
   }
 
@@ -177,6 +217,9 @@ class _AssistantActionImpl extends AssistantAction {
     bool? isCompleted,
     bool? isUnsavedMeal,
     _i29lgtwi.RecipeDraftProposal? recipeDraft,
+    _ishxmtsl.MealDishRef? targetDish,
+    _ishxmtsl.MealDishRef? newDish,
+    List<String>? keptDishes,
   }) : super._(
          type: type,
          meal: meal,
@@ -189,6 +232,9 @@ class _AssistantActionImpl extends AssistantAction {
          isCompleted: isCompleted,
          isUnsavedMeal: isUnsavedMeal,
          recipeDraft: recipeDraft,
+         targetDish: targetDish,
+         newDish: newDish,
+         keptDishes: keptDishes,
        );
 
   /// Returns a shallow copy of this [AssistantAction]
@@ -207,6 +253,9 @@ class _AssistantActionImpl extends AssistantAction {
     Object? isCompleted = _Undefined,
     Object? isUnsavedMeal = _Undefined,
     Object? recipeDraft = _Undefined,
+    Object? targetDish = _Undefined,
+    Object? newDish = _Undefined,
+    Object? keptDishes = _Undefined,
   }) {
     return AssistantAction(
       type: type ?? this.type,
@@ -224,6 +273,15 @@ class _AssistantActionImpl extends AssistantAction {
       recipeDraft: recipeDraft is _i29lgtwi.RecipeDraftProposal?
           ? recipeDraft
           : this.recipeDraft?.copyWith(),
+      targetDish: targetDish is _ishxmtsl.MealDishRef?
+          ? targetDish
+          : this.targetDish?.copyWith(),
+      newDish: newDish is _ishxmtsl.MealDishRef?
+          ? newDish
+          : this.newDish?.copyWith(),
+      keptDishes: keptDishes is List<String>?
+          ? keptDishes
+          : this.keptDishes?.map((e0) => e0).toList(),
     );
   }
 }

@@ -1,0 +1,4 @@
+exception: MealPlanChangeException
+fields:
+  code: MealPlanChangeErrorCode
+  message: String

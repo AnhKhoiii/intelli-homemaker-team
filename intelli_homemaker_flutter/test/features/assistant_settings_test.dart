@@ -1,13 +1,17 @@
+import 'package:intelli_homemaker_flutter/client.dart' show OfflineAuthClient;
+import 'package:intelli_homemaker_flutter/features/auth/data/auth_repository.dart';
+import 'package:intelli_homemaker_flutter/features/settings/data/account_repository.dart';
+import 'package:intelli_homemaker_flutter/shared/data/image_repository.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/app/app_theme.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
 import 'package:intelli_homemaker_flutter/features/settings/application/settings_controller.dart';
 import 'package:intelli_homemaker_flutter/features/settings/data/mock_settings_repository.dart';
 import 'package:intelli_homemaker_flutter/features/settings/presentation/settings_screen.dart';
+import '../support/assistant_chat_harness.dart';
 
 class _TrackingAssistantRepository extends MockAssistantRepository {
   _TrackingAssistantRepository({super.consented = false});
@@ -39,8 +43,12 @@ Widget _wrapSettings({
   return MaterialApp(
     theme: AppTheme.lightTheme,
     home: SettingsScreen(
+      accountRepository: MockAccountRepository(),
+      imageRepository: const OfflineImageRepository(),
+      authRepository: const OfflineAuthRepository(),
+      authClient: const OfflineAuthClient(),
       settingsController: settingsController,
-      assistantRepository: assistantRepository,
+      assistantSettings: assistantRepository,
     ),
   );
 }
@@ -245,7 +253,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: AssistantChatScreen(
+          home: buildAssistantChat(
             repository: repository,
             onGoToFamily: () {},
           ),

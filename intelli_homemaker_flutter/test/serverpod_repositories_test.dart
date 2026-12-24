@@ -10,8 +10,12 @@ import 'package:intelli_homemaker_flutter/features/meal_plan/data/serverpod_meal
 import 'package:intelli_homemaker_flutter/features/settings/data/mock_settings_repository.dart';
 import 'package:intelli_homemaker_flutter/features/settings/data/serverpod_settings_repository.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/data/mock_task_repository.dart';
+import 'package:intelli_homemaker_flutter/features/tasks/data/family_task_mapper.dart';
+import 'package:intelli_homemaker_flutter/features/tasks/domain/task_tags.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/data/serverpod_task_repository.dart';
 import 'package:intelli_homemaker_flutter/features/tasks/domain/task_item.dart';
+
+class _UnusedClient extends Fake implements Client {}
 
 void main() {
   group('Serverpod Repositories Unit Tests', () {
@@ -19,6 +23,7 @@ void main() {
       'ServerpodFridgeRepository returns empty when no active family selected',
       () async {
         final repo = ServerpodFridgeRepository(
+          client: _UnusedClient(),
           activeFamilyGroupIdProvider: () => null,
         );
         final items = await repo.getFridgeItems();
@@ -30,6 +35,7 @@ void main() {
       'ServerpodFridgeRepository propagates API error when family is active',
       () async {
         final repo = ServerpodFridgeRepository(
+          client: _UnusedClient(),
           activeFamilyGroupIdProvider: () =>
               UuidValue.fromString('018e0000-0000-7000-8000-000000000001'),
         );
@@ -42,6 +48,7 @@ void main() {
       'ServerpodFridgeRepository preserves measuring unit name and resolves unit',
       () async {
         final repo = ServerpodFridgeRepository(
+          client: _UnusedClient(),
           activeFamilyGroupIdProvider: () =>
               UuidValue.fromString('018e0000-0000-7000-8000-000000000001'),
         );
@@ -66,6 +73,7 @@ void main() {
       'ServerpodTaskRepository returns empty when no active family selected',
       () async {
         final repo = ServerpodTaskRepository(
+          client: _UnusedClient(),
           activeFamilyGroupIdProvider: () => null,
         );
         final tasks = await repo.getTasks(TaskScope.family);
@@ -97,7 +105,6 @@ void main() {
     test(
       'ServerpodTaskRepository maps trimmed [PERSONAL] and [DONE] tags properly',
       () {
-        final repo = ServerpodTaskRepository();
         final familyId = UuidValue.fromString(
           '018e0000-0000-7000-8000-000000000001',
         );
@@ -105,7 +112,7 @@ void main() {
           '018e0000-0000-7000-8000-000000000002',
         );
 
-        final personalOnly = repo.mapProtocolTask(
+        final personalOnly = taskItemFromProtocol(
           FamilyTask(
             id: taskId,
             familyGroupId: familyId,
@@ -122,14 +129,14 @@ void main() {
         expect(personalOnly.scope, equals(TaskScope.personal));
         expect(personalOnly.isDone, isFalse);
 
-        final personalDoneDesc = ServerpodTaskRepository.applyDescriptionTag(
+        final personalDoneDesc = applyTaskTag(
           '[PERSONAL]',
           '[DONE]',
           true,
         );
         expect(personalDoneDesc, equals('[DONE] [PERSONAL]'));
 
-        final mappedDonePersonal = repo.mapProtocolTask(
+        final mappedDonePersonal = taskItemFromProtocol(
           FamilyTask(
             id: taskId,
             familyGroupId: familyId,
@@ -146,7 +153,7 @@ void main() {
         expect(mappedDonePersonal.scope, equals(TaskScope.personal));
         expect(mappedDonePersonal.isDone, isTrue);
 
-        final reverted = ServerpodTaskRepository.applyDescriptionTag(
+        final reverted = applyTaskTag(
           personalDoneDesc,
           '[DONE]',
           false,
@@ -158,7 +165,6 @@ void main() {
     test(
       'ServerpodTaskRepository maps description with [DONE] and [PERSONAL] tags stripped',
       () {
-        final repo = ServerpodTaskRepository();
         final familyId = UuidValue.fromString(
           '018e0000-0000-7000-8000-000000000001',
         );
@@ -166,7 +172,7 @@ void main() {
           '018e0000-0000-7000-8000-000000000003',
         );
 
-        final shoppingTask = repo.mapProtocolTask(
+        final shoppingTask = taskItemFromProtocol(
           FamilyTask(
             id: taskId,
             familyGroupId: familyId,
@@ -186,7 +192,7 @@ void main() {
           equals('Cần mua: Dứa (0,5 quả), Rau ngổ'),
         );
 
-        final tagOnlyTask = repo.mapProtocolTask(
+        final tagOnlyTask = taskItemFromProtocol(
           FamilyTask(
             id: taskId,
             familyGroupId: familyId,
@@ -209,6 +215,7 @@ void main() {
       'ServerpodMealPlanRepository returns empty when no active family selected',
       () async {
         final repo = ServerpodMealPlanRepository(
+          client: Client('http://localhost:8080/'),
           activeFamilyGroupIdProvider: () => null,
         );
         final plans = await repo.getPlanForDate(DateTime.now());
@@ -220,6 +227,7 @@ void main() {
       'ServerpodMealPlanRepository normalizes dates and differentiates ad-hoc food dishes',
       () async {
         final repo = ServerpodMealPlanRepository(
+          client: Client('http://localhost:8080/'),
           activeFamilyGroupIdProvider: () =>
               UuidValue.fromString('018e0000-0000-7000-8000-000000000001'),
         );
@@ -233,6 +241,7 @@ void main() {
       'ServerpodSettingsRepository fallback profile formatting works',
       () async {
         final repo = ServerpodSettingsRepository(
+          client: Client('http://localhost:8080/'),
           activeFamilyGroupIdProvider: () => null,
         );
         final profile = await repo.getProfile();

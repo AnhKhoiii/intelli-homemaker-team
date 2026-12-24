@@ -1,6 +1,4 @@
 import 'package:flutter/foundation.dart';
-import '../data/mock_task_repository.dart';
-import '../data/serverpod_task_repository.dart';
 import '../data/task_repository.dart';
 import '../domain/task_assignee.dart';
 import '../domain/task_draft.dart';
@@ -12,6 +10,7 @@ class TasksController extends ChangeNotifier {
   final TaskRepository repository;
 
   bool _isLoading = false;
+  bool _disposed = false;
   String? _errorMessage;
   TaskScope _selectedScope = TaskScope.personal;
   List<TaskItem> _tasks = [];
@@ -46,21 +45,42 @@ class TasksController extends ChangeNotifier {
 
   Future<void> retry() => load();
 
+  Future<void> refreshAssignees() async {
+    try {
+      final latest = await repository.getAssignees();
+      if (_disposed) return;
+      _assignees = latest;
+      notifyListeners();
+    } catch (_) {
+      // Giữ danh sách hiện có nếu làm mới nền thất bại.
+    }
+  }
+
   Future<void> setScope(TaskScope scope) async {
-    if (_selectedScope == scope && _tasks.isNotEmpty) return;
+    if (_selectedScope == scope && _tasks.isNotEmpty) {
+      if (scope == TaskScope.family) {
+        await refreshAssignees();
+      }
+      return;
+    }
     _selectedScope = scope;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      if (_selectedScope == TaskScope.family) {
+        _assignees = await repository.getAssignees();
+      }
       _tasks = await repository.getTasks(_selectedScope);
       _errorMessage = null;
     } catch (e) {
       _errorMessage = 'Không thể chuyển danh mục công việc: $e';
     } finally {
       _isLoading = false;
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -84,15 +104,10 @@ class TasksController extends ChangeNotifier {
     bool updateDescription = false,
   }) async {
     try {
-      final repo = repository;
-      final TaskItem updated;
-      if (updateDescription && repo is ServerpodTaskRepository) {
-        updated = await repo.updateTaskDetails(task, updateDescription: true);
-      } else if (updateDescription && repo is MockTaskRepository) {
-        updated = await repo.updateTaskDetails(task, updateDescription: true);
-      } else {
-        updated = await repo.updateTask(task);
-      }
+      final updated = await repository.updateTask(
+        task,
+        updateDescription: updateDescription,
+      );
       final index = _tasks.indexWhere((t) => t.id == updated.id);
       if (index != -1) {
         final list = List<TaskItem>.from(_tasks);
@@ -137,5 +152,11 @@ class TasksController extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

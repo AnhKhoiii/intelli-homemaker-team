@@ -7,7 +7,9 @@ import '../../home/application/home_controller.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../meal_plan/application/meal_plan_controller.dart';
 import '../../meal_plan/presentation/meal_plan_screen.dart';
+import '../../../shared/data/image_repository.dart';
 import '../../settings/application/settings_controller.dart';
+import '../../settings/data/account_repository.dart';
 import '../../settings/presentation/pages/edit_profile_screen.dart';
 import '../../settings/presentation/widgets/profile_card.dart';
 import '../../tasks/application/tasks_controller.dart';
@@ -26,6 +28,8 @@ class PersonalScreen extends StatelessWidget {
     required this.mealPlanController,
     required this.settingsController,
     required this.tasksController,
+    required this.accountRepository,
+    required this.imageRepository,
   });
 
   final HomeController homeController;
@@ -33,6 +37,8 @@ class PersonalScreen extends StatelessWidget {
   final MealPlanController mealPlanController;
   final SettingsController settingsController;
   final TasksController tasksController;
+  final AccountRepository accountRepository;
+  final ImageRepository imageRepository;
 
   Future<void> _openTasks(BuildContext context) async {
     await tasksController.setScope(TaskScope.personal);
@@ -100,7 +106,10 @@ class PersonalScreen extends StatelessWidget {
               onTap: () async {
                 await Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
-                    builder: (_) => const EditProfileScreen(),
+                    builder: (_) => EditProfileScreen(
+                      accountRepository: accountRepository,
+                      imageRepository: imageRepository,
+                    ),
                   ),
                 );
                 if (context.mounted) {

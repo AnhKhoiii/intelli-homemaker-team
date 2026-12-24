@@ -5,8 +5,6 @@ import 'package:intelli_homemaker_flutter/features/settings/data/settings_reposi
 import 'package:intelli_homemaker_flutter/features/settings/domain/family_member.dart';
 import 'package:intelli_homemaker_flutter/features/settings/domain/family_member_draft.dart';
 import 'package:intelli_homemaker_flutter/features/settings/domain/profile.dart';
-import 'package:intelli_homemaker_flutter/features/settings/domain/recipe.dart';
-import 'package:intelli_homemaker_flutter/features/settings/domain/recipe_draft.dart';
 
 class FailingSettingsRepository implements SettingsRepository {
   bool shouldFailLoad = false;
@@ -42,21 +40,6 @@ class FailingSettingsRepository implements SettingsRepository {
     if (shouldFailMutation) throw Exception('Remove member failed');
     return delegate.removeFamilyMember(memberId);
   }
-
-  @override
-  Future<List<Recipe>> getRecipes() => delegate.getRecipes();
-
-  @override
-  Future<Recipe> getRecipe(String recipeId) => delegate.getRecipe(recipeId);
-
-  @override
-  Future<Recipe> addRecipe(RecipeDraft draft) => delegate.addRecipe(draft);
-
-  @override
-  Future<Recipe> updateRecipe(Recipe recipe) => delegate.updateRecipe(recipe);
-
-  @override
-  Future<void> removeRecipe(String recipeId) => delegate.removeRecipe(recipeId);
 }
 
 void main() {

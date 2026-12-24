@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart';
 import 'package:intelli_homemaker_flutter/app/app_shell.dart';
 import 'package:intelli_homemaker_flutter/client.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod_assistant_repository.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod/serverpod_assistant_chat_repository.dart';
 import 'package:intelli_homemaker_flutter/features/family/data/serverpod_family_repository.dart';
 import 'package:intelli_homemaker_flutter/features/fridge/data/serverpod_fridge_repository.dart';
 import 'package:intelli_homemaker_flutter/main.dart';
@@ -72,8 +72,8 @@ void main() {
       expect(firstShell.familyRepository, isA<ServerpodFamilyRepository>());
       expect(firstShell.fridgeRepository, isA<ServerpodFridgeRepository>());
       expect(
-        firstShell.assistantRepository,
-        isA<ServerpodAssistantRepository>(),
+        firstShell.assistant?.chat,
+        isA<ServerpodAssistantChatRepository>(),
       );
 
       // Rebuilding MyApp must reuse the same repository instances.

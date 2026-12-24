@@ -1,0 +1,5 @@
+### Trạng thái đồng ý của người gọi cùng nơi nhận dữ liệu hiện tại.
+class: AssistantConsentView
+fields:
+  granted: bool
+  recipient: AiRecipient

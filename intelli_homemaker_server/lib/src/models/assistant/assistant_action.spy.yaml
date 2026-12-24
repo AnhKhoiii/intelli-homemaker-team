@@ -16,3 +16,9 @@ fields:
   isCompleted: bool?
   isUnsavedMeal: bool?
   recipeDraft: RecipeDraftProposal?
+  ### Món bị chuyển, đổi hoặc bỏ (từ `targetRef`). Rỗng là cả bữa.
+  targetDish: MealDishRef?
+  ### Món mới thay cho `targetDish`, hoặc món thêm vào bữa trống.
+  newDish: MealDishRef?
+  ### Tên các món giữ nguyên trong bữa, để thẻ nêu rõ.
+  keptDishes: List<String>?

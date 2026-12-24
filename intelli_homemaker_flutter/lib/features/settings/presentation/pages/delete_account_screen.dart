@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
 
-import '../../../../client.dart';
+import '../../../../client.dart' show AuthClient;
+import '../../data/account_repository.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_tokens.dart';
 import '../../../../shared/widgets/app_button.dart';
 
 class DeleteAccountScreen extends StatefulWidget {
-  const DeleteAccountScreen({super.key});
+  const DeleteAccountScreen({
+    super.key,
+    required this.accountRepository,
+    required this.authClient,
+  });
+
+  final AccountRepository accountRepository;
+
+  final AuthClient authClient;
 
   @override
   State<DeleteAccountScreen> createState() => _DeleteAccountScreenState();
@@ -31,8 +40,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     });
 
     try {
-      await client.userProfile.deleteMe();
-      await defaultAuthClient.signOutDevice();
+      await widget.accountRepository.deleteAccount();
+      await widget.authClient.signOutDevice();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

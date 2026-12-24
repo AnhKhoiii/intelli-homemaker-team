@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../../../client.dart';
+import '../../data/account_repository.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_tokens.dart';
 
 class AccountLinkingScreen extends StatefulWidget {
-  const AccountLinkingScreen({super.key});
+  const AccountLinkingScreen({super.key, required this.accountRepository});
+
+  final AccountRepository accountRepository;
 
   @override
   State<AccountLinkingScreen> createState() => _AccountLinkingScreenState();
@@ -22,17 +24,8 @@ class _AccountLinkingScreenState extends State<AccountLinkingScreen> {
   }
 
   Future<void> _fetchAccountInfo() async {
-    if (!isClientReady) {
-      if (mounted) {
-        setState(() {
-          _userEmail = 'Tài khoản chính';
-          _isLoading = false;
-        });
-      }
-      return;
-    }
     try {
-      final profile = await client.userProfile.get();
+      final profile = await widget.accountRepository.getProfile();
       if (mounted) {
         setState(() {
           _userEmail = profile.email ?? 'Chưa xác định';

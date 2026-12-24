@@ -1,5 +1,6 @@
 enum AssistantFailureKind {
   consentRequired,
+  recipientChanged,
   notMember,
   invalidInput,
   quotaExceeded,
@@ -11,8 +12,14 @@ enum AssistantFailureKind {
 class AssistantFailure implements Exception {
   const AssistantFailure(this.kind, [this.message = unavailableMessage]);
 
+  /// Gia đình đã đổi sau khi mở màn chat.
+  const AssistantFailure.familyChanged()
+    : this(AssistantFailureKind.notMember, familyChangedMessage);
+
   static const String unavailableMessage =
       'Trợ lý đang bận hoặc mất kết nối. Bạn thử lại nhé.';
+  static const String recipientChangedMessage =
+      'Dịch vụ AI vừa thay đổi. Bạn xem lại thông tin trước khi đồng ý nhé.';
   static const String notMemberMessage =
       'Bạn không còn là thành viên của gia đình này.';
   static const String conversationNotFoundMessage =
@@ -22,6 +29,8 @@ class AssistantFailure implements Exception {
       'Chưa thêm được vào lịch ăn. Bạn thử lại nhé.';
   static const String mealPlanUpdateFailedMessage =
       'Chưa cập nhật được lịch ăn. Bạn thử lại nhé.';
+  static const String mealPlanEntryChangedMessage =
+      'Bữa ăn này vừa thay đổi. Bạn hỏi lại trợ lý nhé.';
   static const String mealPlanDeleteFailedMessage =
       'Chưa xóa được lịch ăn. Bạn thử lại nhé.';
   static const String taskUpdateFailedMessage =

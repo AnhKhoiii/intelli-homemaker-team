@@ -1,18 +1,27 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_context_formatter.dart';
 import 'package:intelli_homemaker_server/src/future_calls/assistant_conversation_cleanup_future_call.dart';
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/ai_chat_client.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/assistant_ask_service.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/assistant_context_loader.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/assistant_quota_service.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/assistant_service.dart';
-import 'package:intelli_homemaker_server/src/services/meal_recipe_service.dart';
+import 'package:intelli_homemaker_server/src/services/meal_recipe_suggestion_service.dart';
+import 'package:serverpod/protocol.dart' show LogEntry;
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import 'package:test/test.dart';
 
+import '../unit/support/golden.dart';
+import 'support/assistant_harness.dart';
 import 'support/auth_helpers.dart';
 import 'test_tools/serverpod_test_tools.dart';
+import '../unit/support/assistant_parse.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/prompt/assistant_prompt_builder.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/context/context_fetch_request.dart';
 
 String replyJson({
   String text = 'Bạn còn sữa tươi.',
@@ -44,6 +53,9 @@ AiChatResult completed(String text) =>
     AiChatResult(text: text, stopReason: AiStopReason.completed);
 
 class FakeAiChatClient implements AiChatClient {
+  /// `timeout` của từng lượt gọi, theo thứ tự.
+  final List<Duration> timeouts = [];
+
   int calls = 0;
   String? system;
   List<String> systems = [];
@@ -65,9 +77,11 @@ class FakeAiChatClient implements AiChatClient {
   Future<AiChatResult> complete({
     required String system,
     required List<AssistantChatMessage> messages,
+    required Duration timeout,
     Map<String, Object?>? responseSchema,
   }) async {
     calls++;
+    timeouts.add(timeout);
     this.responseSchema = responseSchema;
     responseSchemas.add(responseSchema);
     this.system = system;
@@ -92,18 +106,12 @@ Matcher throwsAssistant(AssistantErrorCode code) => throwsA(
 
 void _useFakeAssistant({
   required int dailyLimit,
-  required void Function(FakeAiChatClient) onSetup,
+  required void Function(FakeAiChatClient ai, AssistantHarness assistant)
+  onSetup,
 }) {
   setUp(() {
     final ai = FakeAiChatClient();
-    onSetup(ai);
-    AssistantService.clientFactory = (_) => ai;
-    AssistantQuotaService.limitReader = (_) => dailyLimit;
-  });
-  tearDown(() {
-    AssistantService.clientFactory = AssistantService.defaultClientFactory;
-    AssistantQuotaService.limitReader =
-        AssistantQuotaService.defaultLimitReader;
+    onSetup(ai, AssistantHarness(client: ai, dailyLimit: dailyLimit));
   });
 }
 
@@ -115,7 +123,7 @@ Future<({SignedInUser user, UuidValue familyId})> _createMember(
 }) async {
   final user = await signedInAs(sessionBuilder);
   final group = await endpoints.familyGroup.create(user.session, familyName);
-  if (consent) await endpoints.assistant.giveConsent(user.session);
+  if (consent) await endpoints.assistant.giveConsent(user.session, 'gemini');
   return (user: user, familyId: group.id!);
 }
 
@@ -123,7 +131,14 @@ void main() {
   withServerpod('Given AssistantEndpoint', (sessionBuilder, endpoints) {
     // Rộng rãi, để các test không nói về lượt không bao giờ chạm giới hạn.
     late FakeAiChatClient ai;
-    _useFakeAssistant(dailyLimit: 1000, onSetup: (client) => ai = client);
+    late AssistantHarness assistant;
+    _useFakeAssistant(
+      dailyLimit: 1000,
+      onSetup: (client, harness) {
+        ai = client;
+        assistant = harness;
+      },
+    );
 
     Future<({SignedInUser user, UuidValue familyId})> member({
       bool consent = true,
@@ -182,7 +197,7 @@ void main() {
     }
 
     Future<int> appUserIdOf(SignedInUser user) async {
-      await endpoints.assistant.getConsentStatus(user.session);
+      await assistant.getConsentStatus(user.session);
       final row = await AppUser.db.findFirstRow(
         sessionBuilder.build(),
         where: (t) => t.authUserId.equals(user.authUserId),
@@ -224,6 +239,183 @@ void main() {
     Future<List<AiConsent>> consentRows() =>
         AiConsent.db.find(sessionBuilder.build());
 
+    // Log nằm ngoài transaction của test nên tồn tại giữa các test. Chỉ đọc
+    // các dòng mới hơn mốc lấy trước lượt hỏi.
+    Future<int> lastLogId() async {
+      final rows = await LogEntry.db.find(
+        sessionBuilder.build(),
+        orderByList: (t) => [t.id.desc()],
+        limit: 1,
+      );
+      return rows.isEmpty ? 0 : rows.first.id!;
+    }
+
+    Future<List<String>> askLogLines(int afterId) async {
+      // Log ghi qua session nội bộ, có thể trễ một nhịp.
+      for (var attempt = 0; attempt < 30; attempt++) {
+        final rows = await LogEntry.db.find(
+          sessionBuilder.build(),
+          where: (t) => t.message.like('assistant.ask %') & (t.id > afterId),
+          orderBy: (t) => t.id,
+        );
+        if (rows.isNotEmpty) return [for (final r in rows) r.message];
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      return const [];
+    }
+
+    final metricsLine = RegExp(
+      r'^assistant\.ask appUserId=(\d+|null) items=\d+ inputTokens=\d+ '
+      r'outputTokens=\d+ candidateCount=\d+ suggestionCount=\d+ '
+      r'proposalLines=\d+ quantityDropped=\d+ expiryDropped=\d+ actionsDropped=\d+ '
+      r'fetchRound=(true|false) durationMs=\d+ result=\w+ '
+      r'remaining=(\d+|null)$',
+    );
+
+    test('when a member asks then one metrics log line is written', () async {
+      final home = await member();
+      final mark = await lastLogId();
+
+      await assistant.ask(
+        home.user.session,
+        home.familyId,
+        null,
+        'Câu hỏi bí mật?',
+      );
+
+      final lines = await askLogLines(mark);
+      expect(lines, hasLength(1));
+      expect(lines.single, matches(metricsLine));
+      expect(lines.single, contains('result=ok'));
+      expect(lines.single, contains('inputTokens=10 outputTokens=5'));
+      expect(lines.single, isNot(contains('bí mật')));
+      expect(lines.single, isNot(contains('Bạn còn sữa tươi')));
+      expect(lines.single, isNot(contains('Nhà Bí Mật')));
+    });
+
+    test(
+      'when consent is missing then the refused ask is still logged',
+      () async {
+        final home = await member(consent: false);
+        final mark = await lastLogId();
+
+        await expectLater(
+          assistant.ask(
+            home.user.session,
+            home.familyId,
+            null,
+            'Câu hỏi bí mật?',
+          ),
+          throwsAssistant(AssistantErrorCode.consentRequired),
+        );
+
+        final lines = await askLogLines(mark);
+        expect(lines, hasLength(1));
+        expect(lines.single, matches(metricsLine));
+        expect(lines.single, contains('result=consentRequired'));
+        expect(lines.single, contains('remaining=null'));
+        expect(lines.single, isNot(contains('bí mật')));
+      },
+    );
+
+    test('when AI fetches extra context then the sections match the golden '
+        'file', () async {
+      final home = await member();
+      final appUserId = await appUserIdOf(home.user);
+      final db = sessionBuilder.build();
+      // 2026-12-05 là ngày hiện tại cố định (10:00 giờ Việt Nam).
+      final now = DateTime.utc(2026, 12, 5, 3);
+      DateTime vn(int day, [int hour = 0]) =>
+          DateTime.utc(2026, 12, day, hour).subtract(const Duration(hours: 7));
+
+      Future<void> addPlan(String slot, DateTime at, List<String> dishes) =>
+          MealPlanEntry.db.insertRow(
+            db,
+            MealPlanEntry(
+              familyGroupId: home.familyId,
+              description: slot,
+              scheduledAt: at,
+              createdAt: at,
+              meals: [
+                for (final d in dishes)
+                  MealRecipe(name: d, ingredients: const [], step: const []),
+              ],
+            ),
+          );
+      await addPlan('breakfast', vn(5, 7), ['Phở']);
+      await addPlan('dinner', vn(6, 18), ['Canh cà', 'Cơm']);
+      await addPlan('brunch', vn(7, 10), []);
+
+      Future<void> addTask(String name, String? description, DateTime due) =>
+          FamilyTask.db.insertRow(
+            db,
+            FamilyTask(
+              name: name,
+              description: description,
+              items: const [],
+              familyGroupId: home.familyId,
+              assignedToId: appUserId,
+              createById: appUserId,
+              dueDate: due,
+              createdAt: due,
+            ),
+          );
+      await addTask('Đi chợ', 'Mua rau', vn(6));
+      await addTask('Rửa bát', '[PERSONAL] riêng tư', vn(7));
+      await addTask('Lau nhà', '[DONE] xong rồi', vn(4));
+
+      final loader = AssistantContextLoader();
+      var bundle = await loader.loadDefault(
+        db,
+        appUserId: appUserId,
+        familyGroupId: home.familyId,
+        now: now,
+      );
+      bundle = await loader.loadRequested(
+        db,
+        familyGroupId: home.familyId,
+        base: bundle,
+        requests: const [
+          ContextFetchRequest(
+            kind: ContextFetchKind.mealPlanRange,
+            fromDate: '2026-12-05',
+            toDate: '2026-12-07',
+          ),
+          ContextFetchRequest(
+            kind: ContextFetchKind.allTasks,
+            includeCompleted: true,
+          ),
+        ],
+        now: now,
+        appUserId: appUserId,
+      );
+      bundle = await loader.loadRequested(
+        db,
+        familyGroupId: home.familyId,
+        base: bundle,
+        requests: const [
+          ContextFetchRequest(
+            kind: ContextFetchKind.allTasks,
+            includeCompleted: false,
+          ),
+          ContextFetchRequest(
+            kind: ContextFetchKind.monthlyStats,
+            year: 2026,
+            month: 11,
+          ),
+        ],
+        now: now,
+        appUserId: appUserId,
+      );
+
+      expectGolden(
+        'assistant/prompt_extra_sections_loaded.txt',
+        bundle.extraSections
+            .map(AssistantContextFormatter.extraSection)
+            .join('\n\n'),
+      );
+    });
+
     test('when unauthenticated then every method is rejected', () async {
       final id = const Uuid().v4obj();
       final unauthenticated = throwsA(isA<ServerpodUnauthenticatedException>());
@@ -233,7 +425,7 @@ void main() {
         unauthenticated,
       );
       await expectLater(
-        endpoints.assistant.giveConsent(sessionBuilder),
+        endpoints.assistant.giveConsent(sessionBuilder, 'gemini'),
         unauthenticated,
       );
       await expectLater(
@@ -288,7 +480,7 @@ void main() {
           expiry: now.subtract(const Duration(days: 2)),
         );
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -315,7 +507,7 @@ void main() {
     test('when the fridge is empty then the prompt says so', () async {
       final home = await member();
 
-      await endpoints.assistant.ask(
+      await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -332,7 +524,7 @@ void main() {
         await addItem(home.familyId, 'Món $i', unit);
       }
 
-      await endpoints.assistant.ask(
+      await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -347,7 +539,7 @@ void main() {
 
     test('when consent is missing or revoked then nothing is sent', () async {
       final home = await member(consent: false);
-      Future<AssistantReply> ask() => endpoints.assistant.ask(
+      Future<AssistantReply> ask() => assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -359,27 +551,27 @@ void main() {
         throwsAssistant(AssistantErrorCode.consentRequired),
       );
       expect(
-        await endpoints.assistant.getConsentStatus(home.user.session),
+        (await assistant.getConsentStatus(home.user.session)).granted,
         isFalse,
       );
 
-      await endpoints.assistant.revokeConsent(home.user.session);
-      await endpoints.assistant.giveConsent(home.user.session);
-      await endpoints.assistant.giveConsent(home.user.session);
+      await assistant.revokeConsent(home.user.session);
+      await assistant.giveConsent(home.user.session);
+      await assistant.giveConsent(home.user.session);
       expect(await consentRows(), hasLength(1));
       expect(
-        await endpoints.assistant.getConsentStatus(home.user.session),
+        (await assistant.getConsentStatus(home.user.session)).granted,
         isTrue,
       );
 
-      await endpoints.assistant.revokeConsent(home.user.session);
+      await assistant.revokeConsent(home.user.session);
       await expectLater(
         ask(),
         throwsAssistant(AssistantErrorCode.consentRequired),
       );
       expect(ai.calls, 0);
 
-      await endpoints.assistant.giveConsent(home.user.session);
+      await assistant.giveConsent(home.user.session);
       await ask();
       expect(ai.calls, 1);
       expect((await consentRows()).single.revokedAt, isNull);
@@ -394,7 +586,7 @@ void main() {
       );
 
       await expectLater(
-        endpoints.assistant.ask(
+        assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -408,11 +600,11 @@ void main() {
     test('when the caller is not a member then nothing is sent', () async {
       final home = await member();
       final outsider = await signedInAs(sessionBuilder);
-      await endpoints.assistant.giveConsent(outsider.session);
+      await assistant.giveConsent(outsider.session);
 
       for (final familyId in [home.familyId, const Uuid().v4obj()]) {
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             outsider.session,
             familyId,
             null,
@@ -430,7 +622,7 @@ void main() {
 
       for (final question in cases) {
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             home.user.session,
             home.familyId,
             null,
@@ -447,7 +639,7 @@ void main() {
       () async {
         final home = await member();
 
-        await endpoints.assistant.ask(
+        await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -467,7 +659,7 @@ void main() {
       ]) {
         ai.error = error;
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             home.user.session,
             home.familyId,
             null,
@@ -478,14 +670,20 @@ void main() {
       }
     });
 
-    test('when the API key is missing then aiUnavailable is thrown', () async {
+    // Đi qua dây nối thật (`AssistantEndpoint()` và các service mặc định),
+    // không qua harness. Mục `test` của passwords.yaml không có khóa AI.
+    test('when the API key is missing then aiUnavailable is thrown and the '
+        'turn is returned', () async {
       final home = await member();
-      AssistantService.clientFactory = AssistantService.defaultClientFactory;
+      final before = await endpoints.assistant.getQuota(home.user.session);
 
       await expectLater(
         endpoints.assistant.ask(home.user.session, home.familyId, null, 'hỏi'),
         throwsAssistant(AssistantErrorCode.aiUnavailable),
       );
+
+      final after = await endpoints.assistant.getQuota(home.user.session);
+      expect(after.remaining, before.remaining);
     });
 
     test('when the answer is blocked then the fixed reply is used', () async {
@@ -495,7 +693,7 @@ void main() {
         stopReason: AiStopReason.blocked,
       );
 
-      final reply = await endpoints.assistant.ask(
+      final reply = await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -525,7 +723,7 @@ void main() {
             ..calls = 0
             ..result = result;
           await expectLater(
-            endpoints.assistant.ask(
+            assistant.ask(
               home.user.session,
               home.familyId,
               null,
@@ -561,14 +759,14 @@ void main() {
           ),
         );
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
           'Hôm nay nấu gì?',
         );
 
-        expect(ai.responseSchema, AssistantService.responseSchemaWithFetch);
+        expect(ai.responseSchema, responseSchema.withFetch);
         final card = reply.suggestions.single;
         expect(card.recipeId, soup.id);
         expect(card.name, 'Canh chua cá');
@@ -603,7 +801,7 @@ void main() {
           ),
         );
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -677,7 +875,7 @@ void main() {
           await bookmark(me, saved);
         }
 
-        await endpoints.assistant.ask(
+        await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -741,7 +939,7 @@ void main() {
         await bookmark(me, publicRecipe);
         await bookmark(me, otherFamily);
 
-        final result = await MealRecipeService().listForSuggestion(
+        final result = await MealRecipeSuggestionService().listForSuggestion(
           sessionBuilder.build(),
           appUserId: me,
           familyGroupId: home.familyId,
@@ -797,7 +995,7 @@ void main() {
           if (i == 0) oldest = created;
         }
 
-        final result = await MealRecipeService().listForSuggestion(
+        final result = await MealRecipeSuggestionService().listForSuggestion(
           sessionBuilder.build(),
           appUserId: me,
           familyGroupId: home.familyId,
@@ -837,7 +1035,7 @@ void main() {
           if (i == 0) oldest = created;
         }
 
-        final result = await MealRecipeService().listForSuggestion(
+        final result = await MealRecipeSuggestionService().listForSuggestion(
           sessionBuilder.build(),
           appUserId: me,
           familyGroupId: home.familyId,
@@ -870,7 +1068,7 @@ void main() {
       );
       await recipe('Món lạ', [longName], creatorId: me, mealType: 'brunch');
 
-      await endpoints.assistant.ask(
+      await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -907,7 +1105,7 @@ void main() {
         await recipe('Cơm ngoài', [rice], isPublic: true);
         ai.result = completed(replyJson(suggestions: [suggestion(ref: 'R1')]));
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -925,7 +1123,7 @@ void main() {
     test('when there is no recipe then the prompt says so', () async {
       final home = await member();
 
-      await endpoints.assistant.ask(
+      await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -964,7 +1162,7 @@ void main() {
           ),
         );
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -995,7 +1193,7 @@ void main() {
         replyJson(allergyApplied: true, suggestions: [suggestion(ref: 'R1')]),
       );
 
-      final reply = await endpoints.assistant.ask(
+      final reply = await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -1009,7 +1207,7 @@ void main() {
     test('when the text is too long then it still fits in history', () async {
       final home = await member();
       ai.result = completed(replyJson(text: 'ữ' * 2500));
-      final first = await endpoints.assistant.ask(
+      final first = await assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -1018,7 +1216,7 @@ void main() {
       expect(first.text.runes.length, 2000);
       expect(first.text, endsWith('…'));
 
-      await endpoints.assistant.ask(
+      await assistant.ask(
         home.user.session,
         home.familyId,
         first.conversationId,
@@ -1036,7 +1234,7 @@ void main() {
         sessionBuilder.build(),
         row.copyWith(version: 2),
       );
-      Future<AssistantReply> ask() => endpoints.assistant.ask(
+      Future<AssistantReply> ask() => assistant.ask(
         home.user.session,
         home.familyId,
         null,
@@ -1047,7 +1245,7 @@ void main() {
         ask(),
         throwsAssistant(AssistantErrorCode.consentRequired),
       );
-      await endpoints.assistant.giveConsent(home.user.session);
+      await assistant.giveConsent(home.user.session);
       await ask();
 
       expect(ai.calls, 1);
@@ -1064,11 +1262,11 @@ void main() {
         );
 
         expect(
-          await endpoints.assistant.getConsentStatus(home.user.session),
+          (await assistant.getConsentStatus(home.user.session)).granted,
           isFalse,
         );
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             home.user.session,
             home.familyId,
             null,
@@ -1079,6 +1277,113 @@ void main() {
       },
     );
 
+    group('consent by recipient', () {
+      final openAi = AiRecipient(id: 'openai', kind: AiRecipientKind.openai);
+
+      test(
+        'getConsentStatus reports the configured recipient (AC-1)',
+        () async {
+          final home = await member(consent: false);
+          assistant.recipient = openAi;
+
+          final view = await assistant.getConsentStatus(home.user.session);
+
+          expect(view.granted, isFalse);
+          expect(view.recipient.id, 'openai');
+          expect(view.recipient.kind, AiRecipientKind.openai);
+        },
+      );
+
+      test(
+        'when the recipient changes then ask needs consent again, the AI is '
+        'not called and the history stays (AC-2)',
+        () async {
+          final home = await member();
+          await assistant.ask(home.user.session, home.familyId, null, 'một');
+          final callsBefore = ai.calls;
+
+          assistant.recipient = openAi;
+          await expectLater(
+            assistant.ask(home.user.session, home.familyId, null, 'hai'),
+            throwsAssistant(AssistantErrorCode.consentRequired),
+          );
+          expect(ai.calls, callsBefore);
+          expect(
+            await AssistantConversation.db.count(sessionBuilder.build()),
+            1,
+          );
+
+          await assistant.giveConsent(home.user.session);
+          await assistant.ask(home.user.session, home.familyId, null, 'ba');
+          expect(ai.calls, callsBefore + 1);
+        },
+      );
+
+      test(
+        'when consent was given to a new recipient and the server goes back '
+        'then consent is required again (AC-2)',
+        () async {
+          final home = await member();
+          assistant.recipient = openAi;
+          await assistant.giveConsent(home.user.session);
+          assistant.recipient = AiRecipient(
+            id: 'gemini',
+            kind: AiRecipientKind.gemini,
+          );
+
+          expect(
+            (await assistant.getConsentStatus(home.user.session)).granted,
+            isFalse,
+          );
+        },
+      );
+
+      test(
+        'when the recipient changed but the new one was never agreed to and '
+        'the server goes back then the old consent still works (AC-2)',
+        () async {
+          final home = await member();
+          assistant.recipient = openAi;
+          assistant.recipient = AiRecipient(
+            id: 'gemini',
+            kind: AiRecipientKind.gemini,
+          );
+
+          expect(
+            (await assistant.getConsentStatus(home.user.session)).granted,
+            isTrue,
+          );
+        },
+      );
+
+      test(
+        'when giving consent for a stale recipient then nothing is written '
+        'and recipientChanged is thrown (AC-3)',
+        () async {
+          final home = await member(consent: false);
+          assistant.recipient = openAi;
+
+          await expectLater(
+            assistant.giveConsent(home.user.session, recipientId: 'gemini'),
+            throwsAssistant(AssistantErrorCode.recipientChanged),
+          );
+          expect(await consentRows(), isEmpty);
+        },
+      );
+
+      test('a consent row from before the migration counts for Gemini '
+          '(AC-4)', () async {
+        final home = await member();
+        final row = (await consentRows()).single;
+
+        expect(row.recipientId, 'gemini');
+        expect(
+          (await assistant.getConsentStatus(home.user.session)).granted,
+          isTrue,
+        );
+      });
+    });
+
     test(
       'getSettings defaults to false and updateSettings persists across '
       'revokeConsent and giveConsent',
@@ -1086,27 +1391,27 @@ void main() {
         final home = await member();
         final other = await member();
 
-        final initial = await endpoints.assistant.getSettings(
+        final initial = await assistant.getSettings(
           home.user.session,
         );
         expect(initial.allowUnsavedMealPlan, isFalse);
 
-        final updated = await endpoints.assistant.updateSettings(
+        final updated = await assistant.updateSettings(
           home.user.session,
           true,
         );
         expect(updated.allowUnsavedMealPlan, isTrue);
         expect(
-          (await endpoints.assistant.getSettings(
+          (await assistant.getSettings(
             home.user.session,
           )).allowUnsavedMealPlan,
           isTrue,
         );
 
-        await endpoints.assistant.revokeConsent(home.user.session);
-        await endpoints.assistant.giveConsent(home.user.session);
+        await assistant.revokeConsent(home.user.session);
+        await assistant.giveConsent(home.user.session);
         expect(
-          (await endpoints.assistant.getSettings(
+          (await assistant.getSettings(
             home.user.session,
           )).allowUnsavedMealPlan,
           isTrue,
@@ -1114,7 +1419,7 @@ void main() {
 
         // Cài đặt theo từng tài khoản, không ảnh hưởng người khác.
         expect(
-          (await endpoints.assistant.getSettings(
+          (await assistant.getSettings(
             other.user.session,
           )).allowUnsavedMealPlan,
           isFalse,
@@ -1123,7 +1428,7 @@ void main() {
     );
 
     test('when the date rolls over in Vietnam then days follow UTC+7', () {
-      final prompt = AssistantService.buildSystemPrompt(
+      final prompt = const AssistantPromptBuilder().build(
         [
           FridgeItem(
             familyId: const Uuid().v4obj(),
@@ -1146,7 +1451,7 @@ void main() {
     // Khóa phần lời nhắc. Thiếu luật này thì mô hình thật lúc điền lúc bỏ
     // trống hạn khi người dùng nói "thứ sáu", "tuần sau".
     test('when building the prompt then relative expiry has a date rule', () {
-      final prompt = AssistantService.buildSystemPrompt(
+      final prompt = const AssistantPromptBuilder().build(
         [],
         DateTime.utc(2026, 12, 7),
       );
@@ -1178,7 +1483,7 @@ void main() {
             fullName: 'Nguyễn Văn Bí Mật',
           ),
         );
-        await endpoints.assistant.updateSettings(home.user.session, true);
+        await assistant.updateSettings(home.user.session, true);
         final now = DateTime.now().toUtc();
         final unit = await seedUnit('kg');
         final pork = await food('Thịt heo');
@@ -1278,7 +1583,7 @@ void main() {
           completed(replyJson(text: 'Đã xem toàn bộ lịch ăn và công việc.')),
         ];
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -1288,8 +1593,8 @@ void main() {
         expect(reply.text, 'Đã xem toàn bộ lịch ăn và công việc.');
         expect(ai.calls, 2);
         expect(ai.responseSchemas, [
-          AssistantService.responseSchemaWithFetch,
-          AssistantService.responseSchemaFinal,
+          responseSchema.withFetch,
+          responseSchema.finalRound,
         ]);
 
         final round1Prompt = ai.systems[0];
@@ -1317,7 +1622,14 @@ void main() {
 
   withServerpod('Given AssistantEndpoint quota', (sessionBuilder, endpoints) {
     late FakeAiChatClient ai;
-    _useFakeAssistant(dailyLimit: 3, onSetup: (client) => ai = client);
+    late AssistantHarness assistant;
+    _useFakeAssistant(
+      dailyLimit: 3,
+      onSetup: (client, harness) {
+        ai = client;
+        assistant = harness;
+      },
+    );
 
     Future<({SignedInUser user, UuidValue familyId})> member({
       bool consent = true,
@@ -1326,7 +1638,7 @@ void main() {
     Future<AssistantReply> ask(
       ({SignedInUser user, UuidValue familyId}) m, [
       String question = 'Tủ còn gì?',
-    ]) => endpoints.assistant.ask(m.user.session, m.familyId, null, question);
+    ]) => assistant.ask(m.user.session, m.familyId, null, question);
 
     Future<List<int>> counts() async => [
       for (final row in await AssistantDailyUsage.db.find(
@@ -1374,7 +1686,7 @@ void main() {
       () async {
         final m = await member(consent: false);
 
-        final quota = await endpoints.assistant.getQuota(m.user.session);
+        final quota = await assistant.getQuota(m.user.session);
 
         expect((quota.dailyLimit, quota.remaining), (3, 3));
       },
@@ -1386,9 +1698,9 @@ void main() {
         final m = await member();
         await ask(m);
         await ask(m);
-        AssistantQuotaService.limitReader = (_) => 1;
+        assistant.dailyLimit = 1;
 
-        final quota = await endpoints.assistant.getQuota(m.user.session);
+        final quota = await assistant.getQuota(m.user.session);
 
         expect((quota.dailyLimit, quota.remaining), (1, 0));
       },
@@ -1420,7 +1732,7 @@ void main() {
       ('the AI returns broken JSON', () => ai.result = completed('{hỏng')),
       (
         'the API key is missing',
-        () => AssistantService.clientFactory = (_) => null,
+        () => assistant.client = null,
       ),
     ]) {
       test('AC-3 when $name then the reserved question is returned', () async {
@@ -1488,7 +1800,7 @@ void main() {
 
     test('AC-6 when the limit is zero then the assistant is paused', () async {
       final m = await member();
-      AssistantQuotaService.limitReader = (_) => 0;
+      assistant.dailyLimit = 0;
 
       await expectLater(
         ask(m),
@@ -1500,7 +1812,7 @@ void main() {
           ),
         ),
       );
-      final quota = await endpoints.assistant.getQuota(m.user.session);
+      final quota = await assistant.getQuota(m.user.session);
 
       expect((quota.dailyLimit, quota.remaining), (0, 0));
       expect(ai.calls, 0);
@@ -1692,8 +2004,8 @@ void main() {
         addTearDown(() => AppUser.db.deleteRow(session, appUser));
 
         await Future.wait([
-          endpoints.assistant.giveConsent(user.session),
-          endpoints.assistant.giveConsent(user.session),
+          endpoints.assistant.giveConsent(user.session, 'gemini'),
+          endpoints.assistant.giveConsent(user.session, 'gemini'),
         ]);
 
         final rows = await AiConsent.db.find(
@@ -1710,7 +2022,14 @@ void main() {
     endpoints,
   ) {
     late FakeAiChatClient ai;
-    _useFakeAssistant(dailyLimit: 10, onSetup: (client) => ai = client);
+    late AssistantHarness assistant;
+    _useFakeAssistant(
+      dailyLimit: 10,
+      onSetup: (client, harness) {
+        ai = client;
+        assistant = harness;
+      },
+    );
 
     Future<({SignedInUser user, UuidValue familyId})> member() =>
         _createMember(sessionBuilder, endpoints);
@@ -1724,7 +2043,7 @@ void main() {
             'Hôm nay nấu món gì ngon với đồ trong tủ lạnh của gia đình mình nhỉ?';
         ai.result = completed(replyJson(text: 'Bạn thử nấu canh chua cá nhé.'));
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -1732,7 +2051,7 @@ void main() {
         );
 
         expect(reply.conversationId, isNotNull);
-        final view = await endpoints.assistant.getConversation(
+        final view = await assistant.getConversation(
           home.user.session,
           reply.conversationId!,
         );
@@ -1756,7 +2075,7 @@ void main() {
         UuidValue? convId;
         for (var i = 1; i <= 4; i++) {
           ai.result = completed(replyJson(text: 'Đáp $i'));
-          final reply = await endpoints.assistant.ask(
+          final reply = await assistant.ask(
             home.user.session,
             home.familyId,
             convId,
@@ -1779,7 +2098,7 @@ void main() {
 
         // Lượt 5: chỉ giữ 6 tin gần nhất (từ Hỏi 2..Đáp 4) + Hỏi 5.
         ai.result = completed(replyJson(text: 'Đáp 5'));
-        await endpoints.assistant.ask(
+        await assistant.ask(
           home.user.session,
           home.familyId,
           convId,
@@ -1809,7 +2128,7 @@ void main() {
           'Nhà B',
         );
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -1820,7 +2139,7 @@ void main() {
 
         // Người dùng khác dùng id này trong gia đình của họ.
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             other.user.session,
             other.familyId,
             convId,
@@ -1831,7 +2150,7 @@ void main() {
 
         // Chính người dùng đó nhưng ở gia đình khác.
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             home.user.session,
             secondFamily.id!,
             convId,
@@ -1842,7 +2161,7 @@ void main() {
 
         // Id không tồn tại.
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             home.user.session,
             home.familyId,
             const Uuid().v4obj(),
@@ -1862,7 +2181,7 @@ void main() {
         ai.error = const AiUnavailableError('http', statusCode: 503);
 
         await expectLater(
-          endpoints.assistant.ask(
+          assistant.ask(
             home.user.session,
             home.familyId,
             null,
@@ -1874,7 +2193,7 @@ void main() {
         final session = sessionBuilder.build();
         expect(await AssistantConversation.db.find(session), isEmpty);
         expect(await AssistantConversationMessage.db.find(session), isEmpty);
-        final quota = await endpoints.assistant.getQuota(home.user.session);
+        final quota = await assistant.getQuota(home.user.session);
         expect(quota.remaining, 10);
       },
     );
@@ -1886,13 +2205,13 @@ void main() {
         final home = await member();
         final outsider = await member();
 
-        final first = await endpoints.assistant.ask(
+        final first = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
           'Cuộc 1',
         );
-        final second = await endpoints.assistant.ask(
+        final second = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -1900,14 +2219,14 @@ void main() {
         );
 
         // Cập nhật lại Cuộc 1 để nó mới hơn Cuộc 2.
-        await endpoints.assistant.ask(
+        await assistant.ask(
           home.user.session,
           home.familyId,
           first.conversationId,
           'Hỏi thêm ở cuộc 1',
         );
 
-        final list = await endpoints.assistant.listConversations(
+        final list = await assistant.listConversations(
           home.user.session,
           home.familyId,
         );
@@ -1917,7 +2236,7 @@ void main() {
         ]);
         expect(list.first.title, 'Cuộc 1');
 
-        final paged = await endpoints.assistant.listConversations(
+        final paged = await assistant.listConversations(
           home.user.session,
           home.familyId,
           limit: 1,
@@ -1926,7 +2245,7 @@ void main() {
         expect(paged.map((c) => c.id), [second.conversationId]);
 
         await expectLater(
-          endpoints.assistant.listConversations(
+          assistant.listConversations(
             outsider.user.session,
             home.familyId,
           ),
@@ -1959,7 +2278,7 @@ void main() {
           ),
         );
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -1968,16 +2287,16 @@ void main() {
         final convId = reply.conversationId!;
 
         await expectLater(
-          endpoints.assistant.getConversation(other.user.session, convId),
+          assistant.getConversation(other.user.session, convId),
           throwsAssistant(AssistantErrorCode.conversationNotFound),
         );
         await expectLater(
-          endpoints.assistant.deleteConversation(other.user.session, convId),
+          assistant.deleteConversation(other.user.session, convId),
           throwsAssistant(AssistantErrorCode.conversationNotFound),
         );
 
         // Chủ cuộc mở lại thấy đủ thẻ món và missingItems.
-        final reopened = await endpoints.assistant.getConversation(
+        final reopened = await assistant.getConversation(
           home.user.session,
           convId,
         );
@@ -1986,9 +2305,9 @@ void main() {
         expect(savedSuggestion.missingItems.single.foodItem?.id, tomato.id);
 
         // Chủ cuộc xóa -> biến mất cùng tin nhắn.
-        await endpoints.assistant.deleteConversation(home.user.session, convId);
+        await assistant.deleteConversation(home.user.session, convId);
         await expectLater(
-          endpoints.assistant.getConversation(home.user.session, convId),
+          assistant.getConversation(home.user.session, convId),
           throwsAssistant(AssistantErrorCode.conversationNotFound),
         );
         expect(
@@ -2008,33 +2327,33 @@ void main() {
         final home = await member();
         final other = await member();
 
-        await endpoints.assistant.ask(
+        await assistant.ask(
           home.user.session,
           home.familyId,
           null,
           'Cuộc của tôi',
         );
-        final otherReply = await endpoints.assistant.ask(
+        final otherReply = await assistant.ask(
           other.user.session,
           other.familyId,
           null,
           'Cuộc của người khác',
         );
 
-        await endpoints.assistant.revokeConsent(home.user.session);
+        await assistant.revokeConsent(home.user.session);
 
         expect(
-          await endpoints.assistant.getConsentStatus(home.user.session),
+          (await assistant.getConsentStatus(home.user.session)).granted,
           isFalse,
         );
         expect(
-          await endpoints.assistant.listConversations(
+          await assistant.listConversations(
             home.user.session,
             home.familyId,
           ),
           isEmpty,
         );
-        final otherView = await endpoints.assistant.getConversation(
+        final otherView = await assistant.getConversation(
           other.user.session,
           otherReply.conversationId!,
         );
@@ -2046,13 +2365,13 @@ void main() {
       'when deleteUnusedSince runs then only stale conversations are removed',
       () async {
         final home = await member();
-        final staleReply = await endpoints.assistant.ask(
+        final staleReply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
           'Cuộc cũ',
         );
-        final freshReply = await endpoints.assistant.ask(
+        final freshReply = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -2071,7 +2390,7 @@ void main() {
 
         await AssistantConversationCleanupFutureCall().cleanup(session);
 
-        final remaining = await endpoints.assistant.listConversations(
+        final remaining = await assistant.listConversations(
           home.user.session,
           home.familyId,
         );
@@ -2088,14 +2407,14 @@ void main() {
           ..entered = Completer<void>()
           ..release = Completer<void>();
 
-        final pendingAsk = endpoints.assistant.ask(
+        final pendingAsk = assistant.ask(
           home.user.session,
           home.familyId,
           null,
           'Tủ còn gì?',
         );
         await ai.entered!.future;
-        await endpoints.assistant.revokeConsent(home.user.session);
+        await assistant.revokeConsent(home.user.session);
         ai.release!.complete();
 
         final reply = await pendingAsk;
@@ -2103,8 +2422,8 @@ void main() {
         expect(reply.conversationId, isNull);
         expect(reply.quota?.remaining, 9);
 
-        await endpoints.assistant.giveConsent(home.user.session);
-        final list = await endpoints.assistant.listConversations(
+        await assistant.giveConsent(home.user.session);
+        final list = await assistant.listConversations(
           home.user.session,
           home.familyId,
         );
@@ -2117,7 +2436,7 @@ void main() {
       'timestamps stay strictly increasing and do not interleave',
       () async {
         final home = await member();
-        final first = await endpoints.assistant.ask(
+        final first = await assistant.ask(
           home.user.session,
           home.familyId,
           null,
@@ -2154,14 +2473,14 @@ void main() {
         );
 
         ai.result = completed(replyJson(text: 'Trả lời lượt 2.'));
-        await endpoints.assistant.ask(
+        await assistant.ask(
           home.user.session,
           home.familyId,
           convId,
           'Lượt 2',
         );
 
-        final view = await endpoints.assistant.getConversation(
+        final view = await assistant.getConversation(
           home.user.session,
           convId,
         );
@@ -2177,6 +2496,95 @@ void main() {
             isTrue,
           );
         }
+      },
+    );
+  });
+
+  withServerpod('Given AssistantAskService error mapping', (
+    sessionBuilder,
+    endpoints,
+  ) {
+    test(
+      'AC-7 AC-9 unexpected error in identifyCaller maps to aiUnavailable and logs appUserId=null',
+      () async {
+        final session = sessionBuilder.build();
+        final asks = AssistantAskService();
+        final before = DateTime.now().toUtc().subtract(
+          const Duration(seconds: 1),
+        );
+
+        await expectLater(
+          asks.ask(
+            session,
+            identifyCaller: () async => throw StateError('db down'),
+            authorize: (_) async {},
+            familyGroupId: UuidValue.fromString(
+              '018f0000-0000-7000-8000-000000000001',
+            ),
+            conversationId: null,
+            question: 'Tủ còn gì?',
+          ),
+          throwsA(
+            isA<AssistantException>().having(
+              (e) => e.code,
+              'code',
+              AssistantErrorCode.aiUnavailable,
+            ),
+          ),
+        );
+
+        final logs = await LogEntry.db.find(
+          session,
+          where: (t) => t.time >= before,
+          orderBy: (t) => t.id.desc(),
+        );
+        final line = logs
+            .map((e) => e.message)
+            .firstWhere((m) => m.startsWith('assistant.ask appUserId=null '));
+        expect(line, contains('result=aiUnavailable'));
+        expect(line, isNot(contains('Tủ còn gì?')));
+      },
+    );
+
+    test(
+      'AC-7 AC-9 unexpected error in authorize maps to aiUnavailable and logs appUserId',
+      () async {
+        final session = sessionBuilder.build();
+        final asks = AssistantAskService();
+        final before = DateTime.now().toUtc().subtract(
+          const Duration(seconds: 1),
+        );
+
+        await expectLater(
+          asks.ask(
+            session,
+            identifyCaller: () async => 987654,
+            authorize: (_) async => throw StateError('unexpected auth failure'),
+            familyGroupId: UuidValue.fromString(
+              '018f0000-0000-7000-8000-000000000001',
+            ),
+            conversationId: null,
+            question: 'Tối nay nấu gì?',
+          ),
+          throwsA(
+            isA<AssistantException>().having(
+              (e) => e.code,
+              'code',
+              AssistantErrorCode.aiUnavailable,
+            ),
+          ),
+        );
+
+        final logs = await LogEntry.db.find(
+          session,
+          where: (t) => t.time >= before,
+          orderBy: (t) => t.id.desc(),
+        );
+        final line = logs
+            .map((e) => e.message)
+            .firstWhere((m) => m.startsWith('assistant.ask appUserId=987654 '));
+        expect(line, contains('result=aiUnavailable'));
+        expect(line, isNot(contains('Tối nay nấu gì?')));
       },
     );
   });

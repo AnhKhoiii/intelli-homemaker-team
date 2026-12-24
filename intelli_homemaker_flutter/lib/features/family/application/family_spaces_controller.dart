@@ -1,12 +1,10 @@
 import 'package:flutter/foundation.dart';
 import '../data/family_repository.dart';
-import '../data/mock_family_repository.dart';
 import '../domain/family_group_member.dart';
 import '../domain/family_space.dart';
 
 class FamilySpacesController extends ChangeNotifier {
-  FamilySpacesController({FamilyRepository? repository})
-    : _repository = repository ?? MockFamilyRepository();
+  FamilySpacesController({required this._repository});
 
   final FamilyRepository _repository;
 

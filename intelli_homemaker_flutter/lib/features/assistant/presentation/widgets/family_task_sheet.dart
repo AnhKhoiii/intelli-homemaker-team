@@ -8,8 +8,37 @@ import '../../../tasks/domain/task_assignee.dart';
 import '../../../tasks/domain/task_draft.dart';
 import '../../../tasks/domain/task_item.dart';
 import '../../../tasks/presentation/widgets/task_assignee_dropdown.dart';
+import '../../application/assistant_task_actions.dart';
+import '../../domain/assistant_failure.dart';
 
 const int maxFamilyTaskTitleLength = 150;
+
+/// Mở sheet tạo công việc gia đình từ một đề xuất. Kiểm lại gia đình lúc bấm
+/// lưu. Trả `true` khi đã tạo.
+Future<bool?> showFamilyTaskSheet(
+  BuildContext context, {
+  required String initialTitle,
+  String? initialDescription,
+  DateTime? initialDueDate,
+  required AssistantTaskActions tasks,
+  required bool Function() isFamilyCurrent,
+}) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => FamilyTaskSheet(
+      initialTitle: initialTitle,
+      initialDescription: initialDescription,
+      initialDueDate: initialDueDate,
+      onSaveTask: (draft) async {
+        if (!isFamilyCurrent()) throw const AssistantFailure.familyChanged();
+        await tasks.create(draft);
+      },
+      onLoadAssignees: tasks.loadAssignees,
+    ),
+  );
+}
 
 /// Bottom sheet xác nhận tạo hoặc sửa công việc gia đình ngoài đi chợ.
 class FamilyTaskSheet extends StatefulWidget {

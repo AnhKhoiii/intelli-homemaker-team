@@ -1,5 +1,5 @@
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
-import 'package:intelli_homemaker_server/src/services/meal_recipe_service.dart';
+import 'package:intelli_homemaker_server/src/services/meal_recipe_suggestion_service.dart';
 import 'package:intelli_homemaker_server/src/helpers/vietnam_date_helper.dart';
 import 'package:serverpod/serverpod.dart' show UuidValue;
 

@@ -1,0 +1,6 @@
+enum: MealPlanChangeErrorCode
+serialized: byName
+values:
+  - notMember
+  - entryChanged
+  - invalidChange

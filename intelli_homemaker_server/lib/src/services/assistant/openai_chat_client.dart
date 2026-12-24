@@ -1,9 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
 import 'package:intelli_homemaker_server/src/services/assistant/ai_chat_client.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/ai_http_sender.dart';
 
 /// Gọi OpenAI / Codex qua Responses API (ví dụ model `gpt-6-luna`).
 ///
@@ -15,18 +15,24 @@ class OpenAiChatClient implements AiChatClient {
     required this.model,
     Uri? endpoint,
     this.reasoningEffort = defaultReasoningEffort,
-    this._httpClient,
-    this.attemptTimeout = const Duration(seconds: 30),
-    this.totalTimeout = const Duration(seconds: 45),
-    this.retryDelay = const Duration(seconds: 1),
-  }) : endpoint = endpoint ?? defaultEndpoint;
+    http.Client? httpClient,
+    Duration attemptTimeout = AiHttpSender.defaultAttemptTimeout,
+    Duration totalTimeout = AiHttpSender.defaultTotalTimeout,
+    Duration retryDelay = AiHttpSender.defaultRetryDelay,
+  }) : endpoint = endpoint ?? defaultEndpoint,
+       _sender = AiHttpSender(
+         httpClient: httpClient,
+         attemptTimeout: attemptTimeout,
+         totalTimeout: totalTimeout,
+         retryDelay: retryDelay,
+       );
 
   static final Uri defaultEndpoint = Uri.parse(
     'https://api.openai.com/v1/responses',
   );
 
   /// Đủ cho câu trả lời 2000 ký tự cùng gợi ý, thẻ tủ lạnh và đề xuất.
-  static const int maxOutputTokens = 3000;
+  static const int maxOutputTokens = 6000;
   static const String defaultReasoningEffort = 'low';
 
   static const Set<String> _blockedCodes = {
@@ -118,15 +124,13 @@ class OpenAiChatClient implements AiChatClient {
   final String model;
   final Uri endpoint;
   final String reasoningEffort;
-  final http.Client? _httpClient;
-  final Duration attemptTimeout;
-  final Duration totalTimeout;
-  final Duration retryDelay;
+  final AiHttpSender _sender;
 
   @override
   Future<AiChatResult> complete({
     required String system,
     required List<AssistantChatMessage> messages,
+    required Duration timeout,
     Map<String, Object?>? responseSchema,
   }) async {
     final body = jsonEncode({
@@ -153,89 +157,23 @@ class OpenAiChatClient implements AiChatClient {
         },
     });
 
-    final client = _httpClient ?? http.Client();
-    try {
-      final elapsed = Stopwatch()..start();
-      try {
-        return await _attempt(client, body, attemptTimeout);
-      } on _RetryableError {
-        await Future<void>.delayed(retryDelay);
-      }
-
-      var remaining = totalTimeout - elapsed.elapsed;
-      if (remaining > attemptTimeout) remaining = attemptTimeout;
-      if (remaining <= Duration.zero) {
-        throw const AiUnavailableError('timeout');
-      }
-      try {
-        return await _attempt(client, body, remaining);
-      } on _RetryableError catch (e) {
-        throw e.error;
-      }
-    } finally {
-      if (_httpClient == null) client.close();
-    }
-  }
-
-  Future<AiChatResult> _attempt(
-    http.Client client,
-    String body,
-    Duration timeout,
-  ) async {
-    final http.Response response;
-    try {
-      response = await client
-          .post(
-            endpoint,
-            headers: {
-              'content-type': 'application/json',
-              'authorization': 'Bearer $_apiKey',
-            },
-            body: body,
-          )
-          .timeout(timeout);
-    } on TimeoutException {
-      throw const _RetryableError(AiUnavailableError('timeout'));
-    } on Exception {
-      // Không đưa thông điệp gốc vào lỗi để tránh lọt nội dung vào log.
-      throw const _RetryableError(AiUnavailableError('network'));
-    }
-
-    final status = response.statusCode;
-    if (status == 200) return _parse(_decode(response));
-
-    if (status == 429 || (status >= 500 && status < 600)) {
-      throw _RetryableError(AiUnavailableError('http', statusCode: status));
-    }
-    if (status == 400 && _isBlockedError(response)) {
-      return const AiChatResult(text: '', stopReason: AiStopReason.blocked);
-    }
-    throw AiUnavailableError('http', statusCode: status);
-  }
-
-  Map<String, dynamic> _decode(http.Response response) {
-    try {
-      final json = jsonDecode(utf8.decode(response.bodyBytes));
-      if (json is Map<String, dynamic>) return json;
-    } on FormatException {
-      // Rơi xuống lỗi bên dưới.
-    }
-    throw AiUnavailableError('bad_response', statusCode: response.statusCode);
-  }
-
-  bool _isBlockedError(http.Response response) {
-    try {
-      final error = _decode(response)['error'];
-      return error is Map && _blockedCodes.contains(error['code']);
-    } on AiUnavailableError {
-      return false;
-    }
+    return _sender.post(
+      endpoint: endpoint,
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $_apiKey',
+      },
+      body: body,
+      blockedCodes: _blockedCodes,
+      timeout: timeout,
+      parse: _parse,
+    );
   }
 
   AiChatResult _parse(Map<String, dynamic> json) {
     final usage = json['usage'];
-    final inputTokens = _tokens(usage, 'input_tokens');
-    final outputTokens = _tokens(usage, 'output_tokens');
+    final inputTokens = readTokens(usage, 'input_tokens');
+    final outputTokens = readTokens(usage, 'output_tokens');
 
     AiChatResult result(String text, AiStopReason reason) => AiChatResult(
       text: text,
@@ -309,16 +247,4 @@ class OpenAiChatClient implements AiChatClient {
     }
     return buffer.toString();
   }
-
-  int _tokens(Object? usage, String key) {
-    if (usage is! Map) return 0;
-    final value = usage[key];
-    return value is int ? value : 0;
-  }
-}
-
-class _RetryableError implements Exception {
-  const _RetryableError(this.error);
-
-  final AiUnavailableError error;
 }

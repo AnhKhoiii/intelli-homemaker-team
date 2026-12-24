@@ -9,7 +9,9 @@ fields:
   familyGroup: FamilyGroup?, relation
   assignedTo: AppUser?, relation
   createBy: AppUser?, relation
-  dueDate: DateTime?, defaultPersist=now
+  quantity: double?
+  unitName: String?
+  dueDate: DateTime?
   createdAt: DateTime?, defaultPersist=now
 
   assignedToName: String?, !persist

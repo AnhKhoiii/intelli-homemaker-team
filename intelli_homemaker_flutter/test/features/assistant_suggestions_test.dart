@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_flutter/app/open_suggested_recipe.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/application/assistant_controller.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/chat_message.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
-import 'package:intelli_homemaker_flutter/features/settings/application/recipes_controller.dart';
-import 'package:intelli_homemaker_flutter/features/settings/data/meal_recipe_repository.dart';
-import 'package:intelli_homemaker_flutter/features/settings/data/mock_settings_repository.dart';
-import 'package:intelli_homemaker_flutter/features/settings/domain/recipe.dart';
+import 'package:intelli_homemaker_flutter/features/recipes/application/recipes_controller.dart';
+import 'package:intelli_homemaker_flutter/features/recipes/data/meal_recipe_repository.dart';
+import 'package:intelli_homemaker_flutter/features/recipes/domain/recipe.dart';
+import '../support/assistant_controllers.dart';
+import '../support/assistant_chat_harness.dart';
 
 class _Repository extends MockAssistantRepository {
   _Repository() : super(consented: true);
@@ -58,7 +57,7 @@ void main() {
     'keeps cards on the reply and passes conversationId on follow-up',
     () async {
       final repository = _Repository();
-      final controller = AssistantController(repository: repository);
+      final controller = assistantControllerFor(repository);
 
       await controller.send('nấu gì');
       await controller.send('còn món khác không');
@@ -78,7 +77,7 @@ void main() {
     final opened = <String>[];
     await tester.pumpWidget(
       MaterialApp(
-        home: AssistantChatScreen(
+        home: buildAssistantChat(
           repository: _Repository(),
           onGoToFamily: () {},
           onOpenRecipe: (_, id) async => opened.add(id),
@@ -105,10 +104,7 @@ void main() {
 
   testWidgets('says so when the recipe can no longer be read', (tester) async {
     final recipes = _GoneRecipes();
-    final controller = RecipesController(
-      repository: MockSettingsRepository(),
-      mealRecipeRepository: recipes,
-    );
+    final controller = RecipesController(mealRecipeRepository: recipes);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

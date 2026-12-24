@@ -1,14 +1,13 @@
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart';
-import '../../../client.dart' as app_client;
 import '../../../shared/utils/catalog_fetch_helper.dart';
 import '../domain/food_catalog_item.dart';
 import 'food_catalog_repository.dart';
 
 class ServerpodFoodCatalogRepository implements FoodCatalogRepository {
-  ServerpodFoodCatalogRepository({this.client});
+  ServerpodFoodCatalogRepository({required this.client});
 
-  final Client? client;
-  Client get _client => client ?? app_client.client;
+  final Client client;
+  Client get _client => client;
 
   @override
   Future<List<FoodCatalogItem>> searchCatalog({

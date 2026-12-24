@@ -3,15 +3,19 @@ import 'package:flutter/material.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_tokens.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../domain/consent_status.dart';
 
 /// Thẻ xin đồng ý trước khi gửi dữ liệu tủ lạnh cho dịch vụ AI.
 class ConsentCard extends StatelessWidget {
   const ConsentCard({
     super.key,
+    this.recipient = AssistantRecipient.gemini,
     required this.onAccept,
     required this.onLater,
   });
 
+  /// Nơi nhận dữ liệu do máy chủ cấu hình.
+  final AssistantRecipient recipient;
   final VoidCallback onAccept;
   final VoidCallback onLater;
 
@@ -55,17 +59,10 @@ class ConsentCard extends StatelessWidget {
                     style: textTheme.titleLarge,
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  const _ConsentSection(
+                  _ConsentSection(
                     icon: Icons.cloud_upload_outlined,
-                    title: 'Dữ liệu gửi cho Google Gemini',
-                    body:
-                        'Dữ liệu của gia đình đang chọn gồm: thực phẩm trong '
-                        'tủ lạnh (tên, số lượng, đơn vị, hạn dùng), công thức '
-                        'nấu ăn bạn được xem, lịch bữa ăn, công việc gia đình, '
-                        'thống kê tiêu thụ tháng và lịch sử trò chuyện (tối đa '
-                        '6 tin gần nhất cùng câu hỏi của bạn). Trợ lý dùng gói '
-                        'miễn phí của Gemini, nên Google có thể dùng nội dung '
-                        'này để cải thiện sản phẩm của họ.',
+                    title: consentRecipientTitle(recipient),
+                    body: '$_dataList ${consentRecipientUsage(recipient)}',
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   const _ConsentSection(
@@ -106,6 +103,36 @@ class ConsentCard extends StatelessWidget {
     );
   }
 }
+
+const String _dataList =
+    'Dữ liệu của gia đình đang chọn gồm: thực phẩm trong tủ lạnh (tên, số '
+    'lượng, đơn vị, hạn dùng), công thức nấu ăn bạn được xem, lịch bữa ăn, '
+    'công việc gia đình, thống kê tiêu thụ tháng và lịch sử trò chuyện (tối '
+    'đa 6 tin gần nhất cùng câu hỏi của bạn).';
+
+/// Tiêu đề thẻ theo nơi nhận dữ liệu.
+String consentRecipientTitle(AssistantRecipient recipient) =>
+    switch (recipient.kind) {
+      AssistantRecipientKind.gemini => 'Dữ liệu gửi cho Google Gemini',
+      AssistantRecipientKind.openai => 'Dữ liệu gửi cho OpenAI',
+      AssistantRecipientKind.custom =>
+        'Dữ liệu gửi cho máy chủ AI ${recipient.host ?? ''}'.trimRight(),
+    };
+
+/// Câu về cách nơi nhận dùng dữ liệu.
+String consentRecipientUsage(AssistantRecipient recipient) =>
+    switch (recipient.kind) {
+      AssistantRecipientKind.gemini =>
+        'Trợ lý dùng gói miễn phí của Gemini, nên Google có thể dùng nội dung '
+            'này để cải thiện sản phẩm của họ.',
+      AssistantRecipientKind.openai =>
+        'Theo chính sách API của OpenAI, nội dung này mặc định không dùng để '
+            'huấn luyện mô hình, nhưng có thể được lưu tới 30 ngày để phát '
+            'hiện lạm dụng.',
+      AssistantRecipientKind.custom =>
+        'Ứng dụng không biết máy chủ này lưu hay dùng dữ liệu ra sao. Chỉ '
+            'đồng ý khi bạn tin người vận hành.',
+    };
 
 class _ConsentSection extends StatelessWidget {
   const _ConsentSection({

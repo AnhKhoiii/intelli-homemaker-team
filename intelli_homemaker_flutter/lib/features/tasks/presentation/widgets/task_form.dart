@@ -100,21 +100,21 @@ class _TaskFormState extends State<TaskForm> {
     return '${_selectedDate!.day.toString().padLeft(2, '0')}/${_selectedDate!.month.toString().padLeft(2, '0')}/${_selectedDate!.year}';
   }
 
+  String _messageFor(TaskInputIssue issue) => switch (issue) {
+    TaskInputIssue.emptyTitle => 'Vui lòng nhập tên công việc',
+    TaskInputIssue.invalidQuantity => 'Số lượng phải là số dương',
+  };
+
   Future<void> _submit() async {
     final title = _titleController.text.trim();
-    if (title.isEmpty) {
-      setState(() => _errorMessage = 'Vui lòng nhập tên công việc');
-      return;
-    }
-
-    double? qty;
     final qtyText = _qtyController.text.trim();
-    if (qtyText.isNotEmpty) {
-      qty = double.tryParse(qtyText);
-      if (qty == null || qty <= 0 || !qty.isFinite) {
-        setState(() => _errorMessage = 'Số lượng phải là số dương');
-        return;
-      }
+    final double? qty = qtyText.isEmpty
+        ? null
+        : (double.tryParse(qtyText) ?? double.nan);
+    final issue = findTaskInputIssue(title: title, quantity: qty);
+    if (issue != null) {
+      setState(() => _errorMessage = _messageFor(issue));
+      return;
     }
 
     setState(() {

@@ -11,6 +11,8 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:typed_data' as _idt;
+import 'package:intelli_homemaker_server/src/generated/assistant/meal_dish_ref.dart'
+    as _ipwdhb6s;
 import 'package:intelli_homemaker_server/src/generated/family_task.dart'
     as _in30pp4x;
 import 'package:intelli_homemaker_server/src/generated/fridge_change/fridge_change_input.dart'
@@ -19,6 +21,8 @@ import 'package:intelli_homemaker_server/src/generated/fridge_Item.dart'
     as _iopgzxz2;
 import 'package:intelli_homemaker_server/src/generated/future_calls.dart'
     as _iyopy522;
+import 'package:intelli_homemaker_server/src/generated/meal_plan_change/meal_plan_change.dart'
+    as _iu8gpn55;
 import 'package:intelli_homemaker_server/src/generated/meal_plan_entry.dart'
     as _iex3noqm;
 import 'package:intelli_homemaker_server/src/generated/meal_recipe.dart'
@@ -383,13 +387,22 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'giveConsent': _is.MethodConnector(
           name: 'giveConsent',
-          params: {},
+          params: {
+            'recipientId': _is.ParameterDescription(
+              name: 'recipientId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
               ) async => (endpoints['assistant'] as _i09qcvze.AssistantEndpoint)
-                  .giveConsent(session),
+                  .giveConsent(
+                    session,
+                    params['recipientId'],
+                  ),
         ),
         'revokeConsent': _is.MethodConnector(
           name: 'revokeConsent',
@@ -1401,6 +1414,60 @@ class Endpoints extends _is.EndpointDispatch {
                       .delete(
                         session,
                         params['id'],
+                      ),
+        ),
+        'applyChange': _is.MethodConnector(
+          name: 'applyChange',
+          params: {
+            'change': _is.ParameterDescription(
+              name: 'change',
+              type: _is.getType<_iu8gpn55.MealPlanChange>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['mealPlanEntry']
+                          as _i9wzaosp.MealPlanEntryEndpoint)
+                      .applyChange(
+                        session,
+                        params['change'],
+                      ),
+        ),
+        'removeDish': _is.MethodConnector(
+          name: 'removeDish',
+          params: {
+            'familyGroupId': _is.ParameterDescription(
+              name: 'familyGroupId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'entryId': _is.ParameterDescription(
+              name: 'entryId',
+              type: _is.getType<_is.UuidValue>(),
+              nullable: false,
+            ),
+            'dish': _is.ParameterDescription(
+              name: 'dish',
+              type: _is.getType<_ipwdhb6s.MealDishRef>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['mealPlanEntry']
+                          as _i9wzaosp.MealPlanEntryEndpoint)
+                      .removeDish(
+                        session,
+                        params['familyGroupId'],
+                        params['entryId'],
+                        params['dish'],
                       ),
         ),
       },

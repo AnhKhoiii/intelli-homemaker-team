@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
-    as protocol;
-
-import '../../../client.dart' as app_client;
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_tokens.dart';
 import '../../family/application/family_spaces_controller.dart';
 import '../../fridge/application/fridge_controller.dart';
+import '../data/stats_repository.dart';
+import '../domain/monthly_food_stat.dart';
 
 class StatsScreen extends StatefulWidget {
   const StatsScreen({
     super.key,
     required this.familySpacesController,
     required this.fridgeController,
+    required this.statsRepository,
   });
 
   final FamilySpacesController familySpacesController;
   final FridgeController fridgeController;
+  final StatsRepository statsRepository;
 
   @override
   State<StatsScreen> createState() => _StatsScreenState();
@@ -33,7 +33,7 @@ class _StatsScreenState extends State<StatsScreen> {
   String _selectedCategory = 'Tất cả';
   bool _isLoading = true;
   String? _errorMessage;
-  List<protocol.FridgeFoodMonthlyStat> _stats = const [];
+  List<MonthlyFoodStat> _stats = const [];
   final Set<String> _expandedFoodIds = {};
 
   @override
@@ -68,8 +68,8 @@ class _StatsScreenState extends State<StatsScreen> {
     });
 
     try {
-      final result = await app_client.client.fridgeStats.getMonthlyStats(
-        protocol.UuidValue.fromString(spaceId),
+      final result = await widget.statsRepository.getMonthlyStats(
+        familyId: spaceId,
         year: _selectedYear,
         month: _selectedMonth,
       );
@@ -123,8 +123,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final filterCategories = <String>{
       'Tất cả',
       ...widget.fridgeController.categories,
-      for (final s in _stats)
-        categoryByFoodId[s.foodItem.id?.uuid ?? ''] ?? 'Chưa phân loại',
+      for (final s in _stats) categoryByFoodId[s.foodId] ?? 'Chưa phân loại',
     }.toList();
 
     final activeCategory = filterCategories.contains(_selectedCategory)
@@ -134,8 +133,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final filteredStats = activeCategory == 'Tất cả'
         ? _stats
         : _stats.where((s) {
-            final foodCat =
-                categoryByFoodId[s.foodItem.id?.uuid ?? ''] ?? 'Chưa phân loại';
+            final foodCat = categoryByFoodId[s.foodId] ?? 'Chưa phân loại';
             return foodCat == activeCategory;
           }).toList();
 
@@ -292,7 +290,7 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Widget _buildCategoryList(List<protocol.FridgeFoodMonthlyStat> items) {
+  Widget _buildCategoryList(List<MonthlyFoodStat> items) {
     if (items.isEmpty) {
       return RefreshIndicator(
         onRefresh: _loadStats,
@@ -334,8 +332,8 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Widget _buildExpandableFoodCard(protocol.FridgeFoodMonthlyStat stat) {
-    final foodId = stat.foodItem.id?.uuid ?? stat.foodItem.name;
+  Widget _buildExpandableFoodCard(MonthlyFoodStat stat) {
+    final foodId = stat.key;
     final isExpanded = _expandedFoodIds.contains(foodId);
 
     return Card(
@@ -376,7 +374,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          stat.foodItem.name,
+                          stat.foodName,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -453,7 +451,7 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Widget _buildDetailTable(protocol.FridgeFoodMonthlyStat stat) {
+  Widget _buildDetailTable(MonthlyFoodStat stat) {
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surfaceVariant,

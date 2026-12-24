@@ -6,7 +6,7 @@ import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_tokens.dart';
 import '../../../shared/widgets/app_badge.dart';
 import '../../../shared/widgets/empty_state_view.dart';
-import '../data/assistant_repository.dart';
+import '../data/assistant_conversation_repository.dart';
 import '../domain/chat_message.dart';
 import 'widgets/assistant_loading_view.dart';
 
@@ -23,7 +23,7 @@ class ConversationPickerResult {
 
 /// Màn danh sách các cuộc trò chuyện đã lưu với trợ lý bếp.
 ///
-/// Gọi thẳng [AssistantRepository] từ [State], không tách controller riêng.
+/// Gọi thẳng [AssistantConversationRepository] từ [State], không tách controller riêng.
 class AssistantConversationsScreen extends StatefulWidget {
   const AssistantConversationsScreen({
     super.key,
@@ -32,7 +32,7 @@ class AssistantConversationsScreen extends StatefulWidget {
     this.onDeleted,
   });
 
-  final AssistantRepository repository;
+  final AssistantConversationRepository repository;
   final String? currentConversationId;
   final ValueChanged<String>? onDeleted;
 

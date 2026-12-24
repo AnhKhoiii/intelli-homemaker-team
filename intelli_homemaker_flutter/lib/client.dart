@@ -74,12 +74,36 @@ class ServerpodAuthClient implements AuthClient {
   }
 }
 
+/// Dùng khi chưa có client (chạy với dữ liệu giả hoặc trong test).
+class OfflineAuthClient implements AuthClient {
+  const OfflineAuthClient();
+
+  @override
+  bool get isAuthenticated => false;
+
+  @override
+  bool get isClientReady => false;
+
+  @override
+  Listenable get authInfoListenable => ValueNotifier<bool>(false);
+
+  @override
+  Future<void> login({required String email, required String password}) async {}
+
+  @override
+  Future<bool> signOutDevice() async => true;
+
+  @override
+  Future<void> retryInitialization() async {}
+}
+
 AuthClient defaultAuthClient = const ServerpodAuthClient();
 
 Future<void> initializeClient() async {
   try {
     final url = await serverUrl;
-    // Trợ lý AI có thể mất tới 45 giây để trả lời.
+    // Trợ lý AI có thể mất tới 50 giây để trả lời. Giữ hằng số này lớn hơn
+    // `AssistantLimits.askBudget` của server ít nhất 10 giây.
     client = Client(url, connectionTimeout: const Duration(seconds: 60))
       ..connectivityMonitor = FlutterConnectivityMonitor()
       ..authSessionManager = FlutterAuthSessionManager();

@@ -1,0 +1,7 @@
+### Loại nơi nhận dữ liệu của trợ lý AI.
+enum: AiRecipientKind
+serialized: byName
+values:
+  - gemini
+  - openai
+  - custom

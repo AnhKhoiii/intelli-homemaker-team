@@ -1,3 +1,6 @@
+import 'package:intelli_homemaker_server/src/services/assistant/ask_deadline.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/assistant_limits.dart';
+import 'package:intelli_homemaker_server/src/services/assistant/assistant_text.dart';
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
 import 'package:intelli_homemaker_server/src/helpers/pagination_helper.dart';
 import 'package:intelli_homemaker_server/src/services/ai_consent_service.dart';
@@ -11,13 +14,19 @@ import 'package:serverpod/serverpod.dart';
 /// đăng nhập, đồng ý AI ban đầu, tư cách thành viên và giữ chỗ lượt thuộc tầng
 /// Endpoint; riêng bước ghi lịch sử kiểm tra lại đồng ý AI trong transaction.
 class AssistantConversations {
+  AssistantConversations({
+    AssistantService? assistant,
+    AiConsentService? consents,
+  }) : _assistant = assistant ?? AssistantService(),
+       _consents = consents ?? AiConsentService();
+
   static const int maxHistoryMessages = 6;
   static const int maxTitleLength = 60;
   static const String notFoundMessage =
       'Cuộc trò chuyện không tồn tại hoặc đã bị xóa.';
 
-  final AssistantService _assistant = AssistantService();
-  final AiConsentService _consents = AiConsentService();
+  final AssistantService _assistant;
+  final AiConsentService _consents;
 
   /// Gửi [question] trong cuộc trò chuyện [conversationId] (hoặc tạo cuộc mới
   /// khi `null`), trả về câu trả lời kèm `conversationId` đã lưu (hoặc `null`
@@ -33,6 +42,7 @@ class AssistantConversations {
     required String question,
     required AssistantMetrics metrics,
     List<MealRecipe> recentRecipes = const [],
+    AskDeadline? deadline,
   }) async {
     final trimmedQuestion = validateQuestion(question);
 
@@ -76,6 +86,7 @@ class AssistantConversations {
       conversation: historyMessages,
       metrics: metrics,
       recentRecipes: recentRecipes,
+      deadline: deadline,
     );
 
     final savedConversationId = await session.db.transaction<UuidValue?>((
@@ -244,8 +255,20 @@ class AssistantConversations {
     }
   }
 
+  /// Rút lại sự đồng ý AI và xóa toàn bộ lịch sử trò chuyện của [appUserId]
+  /// trong một transaction.
+  ///
+  /// Cập nhật dòng `ai_consent` trước rồi mới xóa lịch sử. Thứ tự này làm nó
+  /// tuần tự với bước `FOR UPDATE` khi ghi lịch sử, nên không có lịch sử nào
+  /// được ghi sau khi đồng ý đã bị rút.
+  Future<void> revokeConsent(Session session, int appUserId) =>
+      session.db.transaction((transaction) async {
+        await _consents.revoke(session, appUserId, transaction: transaction);
+        await _deleteAllFor(session, appUserId, transaction: transaction);
+      });
+
   /// Xóa toàn bộ cuộc trò chuyện của [appUserId] (dùng khi rút đồng ý AI).
-  Future<void> deleteAllFor(
+  Future<void> _deleteAllFor(
     Session session,
     int appUserId, {
     Transaction? transaction,
@@ -276,16 +299,16 @@ class AssistantConversations {
         message: 'Bạn chưa nhập câu hỏi.',
       );
     }
-    if (trimmed.runes.length > AssistantService.maxQuestionLength) {
+    if (trimmed.runes.length > AssistantLimits.maxQuestionLength) {
       throw AssistantException(
         code: AssistantErrorCode.invalidInput,
-        message: 'Câu hỏi tối đa ${AssistantService.maxQuestionLength} ký tự.',
+        message: 'Câu hỏi tối đa ${AssistantLimits.maxQuestionLength} ký tự.',
       );
     }
     return trimmed;
   }
 
-  static String _makeTitle(String question) => AssistantService.cut(
+  static String _makeTitle(String question) => cut(
     question.replaceAll(RegExp(r'\s+'), ' ').trim(),
     maxTitleLength,
   );

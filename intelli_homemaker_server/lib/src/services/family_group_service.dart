@@ -1,5 +1,6 @@
 import 'package:intelli_homemaker_server/src/generated/protocol.dart';
 import 'package:intelli_homemaker_server/src/helpers/user_profile_lookup.dart';
+import 'package:intelli_homemaker_server/src/services/app_user_service.dart';
 import 'package:intelli_homemaker_server/src/services/service_exceptions.dart';
 import 'package:serverpod/serverpod.dart';
 
@@ -9,7 +10,13 @@ import 'package:serverpod/serverpod.dart';
 /// xác thực người gọi và không kiểm tra quyền; endpoint làm việc đó trước khi
 /// gọi, service chỉ bảo vệ các invariant của dữ liệu.
 class FamilyGroupService {
+  FamilyGroupService({AppUserService? appUsers})
+    : _appUsers = appUsers ?? AppUserService();
+
   static const int maxNameLength = 100;
+  static final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  final AppUserService _appUsers;
 
   /// Tạo nhóm và thêm người tạo làm thành viên đầu tiên (một transaction).
   Future<FamilyGroup> create(
@@ -211,5 +218,51 @@ class FamilyGroupService {
       );
     }
     return trimmed;
+  }
+
+  /// Thêm thành viên bằng email đăng nhập của họ.
+  ///
+  /// Ném [ValidationException] khi email sai định dạng và [NotFoundException]
+  /// khi không có người dùng với email đó.
+  Future<FamilyGroupAppUser> addMemberByEmail(
+    Session session,
+    UuidValue groupId,
+    String email,
+  ) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.length > 254 || !_emailPattern.hasMatch(cleanEmail)) {
+      throw const ValidationException('Email không hợp lệ.');
+    }
+
+    final target = await _appUsers.getOrCreateByEmail(session, cleanEmail);
+    if (target == null) {
+      throw const NotFoundException('Không tìm thấy người dùng với email này.');
+    }
+    return addMember(session, groupId, target.id!);
+  }
+
+  /// Xóa [targetAppUserId] khỏi nhóm khi [callerAppUserId] gọi.
+  ///
+  /// Trưởng nhóm xóa được bất kỳ ai, thành viên khác chỉ tự rời được. Người
+  /// gọi phải đã được kiểm là thành viên nhóm.
+  Future<void> removeMemberAs(
+    Session session,
+    UuidValue groupId, {
+    required int callerAppUserId,
+    required int targetAppUserId,
+  }) async {
+    final group = await getById(session, groupId);
+    final isSelf = targetAppUserId == callerAppUserId;
+    final isLeader = group?.createById == callerAppUserId;
+    if (!isSelf && !isLeader) {
+      throw const ForbiddenException(
+        'Chỉ trưởng nhóm mới được xóa thành viên khác.',
+      );
+    }
+
+    final removed = await removeMember(session, groupId, targetAppUserId);
+    if (!removed) {
+      throw const NotFoundException('Người này không thuộc nhóm.');
+    }
   }
 }

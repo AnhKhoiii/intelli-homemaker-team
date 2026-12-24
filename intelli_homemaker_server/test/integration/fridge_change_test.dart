@@ -7,6 +7,7 @@ import 'package:intelli_homemaker_server/src/services/assistant/assistant_servic
 import 'package:serverpod/serverpod.dart';
 import 'package:test/test.dart';
 
+import 'support/assistant_harness.dart';
 import 'support/auth_helpers.dart';
 import 'test_tools/serverpod_test_tools.dart';
 
@@ -19,6 +20,7 @@ class _Ai implements AiChatClient {
   Future<AiChatResult> complete({
     required String system,
     required List<AssistantChatMessage> messages,
+    required Duration timeout,
     Map<String, Object?>? responseSchema,
   }) async {
     this.system = system;
@@ -71,6 +73,7 @@ void main() {
     (sessionBuilder, endpoints) {
       late Session session;
       late _Ai ai;
+      late AssistantHarness assistant;
       late TestSessionBuilder member;
       late int memberId;
       late FamilyGroup family;
@@ -81,7 +84,7 @@ void main() {
       setUp(() async {
         session = sessionBuilder.build();
         ai = _Ai();
-        AssistantService.clientFactory = (_) => ai;
+        assistant = AssistantHarness(client: ai);
 
         final signedIn = await signedInAs(sessionBuilder);
         member = signedIn.session;
@@ -89,7 +92,7 @@ void main() {
           session,
           signedIn.authUserId,
         )).id!;
-        await endpoints.assistant.giveConsent(member);
+        await assistant.giveConsent(member);
         family = await endpoints.familyGroup.create(member, 'Nhà thử');
 
         final suffix = const Uuid().v4().substring(0, 8);
@@ -114,7 +117,6 @@ void main() {
 
       // Database không tự rollback, nên dọn để không ảnh hưởng test khác.
       tearDown(() async {
-        AssistantService.clientFactory = AssistantService.defaultClientFactory;
         await FridgeItem.db.deleteWhere(
           session,
           where: (t) => t.familyId.equals(family.id!),
@@ -166,7 +168,7 @@ void main() {
           _change('Món lạ để trừ', kind: 'deduct'),
         ];
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           member,
           family.id!,
           null,
@@ -195,7 +197,7 @@ void main() {
       test('không còn dòng hợp lệ thì không có thẻ và có câu báo', () async {
         ai.changes = [_change('Món lạ để trừ', kind: 'deduct')];
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           member,
           family.id!,
           null,
@@ -267,7 +269,7 @@ void main() {
             _change(pork.name, kind: 'deduct', quantity: null, unit: null),
           ];
 
-          final reply = await endpoints.assistant.ask(
+          final reply = await assistant.ask(
             member,
             family.id!,
             null,
@@ -332,7 +334,7 @@ void main() {
         final secret = await recipe('Món kín', otherId);
         final row = await stock(1);
 
-        Future<AssistantReply> cooked() => endpoints.assistant.ask(
+        Future<AssistantReply> cooked() => assistant.ask(
           member,
           family.id!,
           null,
@@ -377,7 +379,7 @@ void main() {
       test('món tủ không có mang notInFridge', () async {
         ai.changes = [_change(pork.name, kind: 'deduct', ref: 'F1')];
 
-        final reply = await endpoints.assistant.ask(
+        final reply = await assistant.ask(
           member,
           family.id!,
           null,
@@ -684,7 +686,7 @@ void main() {
             ),
           ];
 
-          final reply = await endpoints.assistant.ask(
+          final reply = await assistant.ask(
             member,
             family.id!,
             null,

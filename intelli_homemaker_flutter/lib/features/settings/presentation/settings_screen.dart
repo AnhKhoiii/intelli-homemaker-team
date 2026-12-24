@@ -2,13 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../client.dart';
-import '../../assistant/data/assistant_repository.dart';
-import '../../assistant/data/serverpod_assistant_repository.dart';
-import '../application/recipes_controller.dart';
+import '../../../client.dart' show AuthClient;
+import '../../assistant/data/assistant_settings_repository.dart';
+import '../../auth/data/auth_repository.dart';
 import '../application/settings_controller.dart';
+import '../data/account_repository.dart';
+import '../domain/account_profile.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_tokens.dart';
+import '../../../shared/data/image_repository.dart';
 import '../../../shared/utils/app_image_cache.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import 'pages/about_screen.dart';
@@ -20,14 +22,22 @@ import 'pages/edit_profile_screen.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
+    required this.accountRepository,
+    required this.imageRepository,
+    required this.authRepository,
+    required this.authClient,
     this.settingsController,
-    this.recipesController,
-    this.assistantRepository,
+    this.assistantSettings,
   });
 
+  final AccountRepository accountRepository;
+  final ImageRepository imageRepository;
+  final AuthRepository authRepository;
+  final AuthClient authClient;
   final SettingsController? settingsController;
-  final RecipesController? recipesController;
-  final AssistantRepository? assistantRepository;
+
+  /// Không truyền thì ẩn mục cài đặt trợ lý AI.
+  final AssistantSettingsRepository? assistantSettings;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -35,7 +45,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _soundEnabled = true;
-  late final AssistantRepository? _assistantRepository;
+  late final AssistantSettingsRepository? _assistantSettings;
+  late Future<AccountProfile> _profileFuture;
   bool _allowUnsavedMealPlan = false;
   bool _isLoadingAiSetting = false;
   bool _isSavingAiSetting = false;
@@ -43,17 +54,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _assistantRepository =
-        widget.assistantRepository ??
-        (isClientReady ? ServerpodAssistantRepository(client: client) : null);
-    if (_assistantRepository != null) {
+    _assistantSettings = widget.assistantSettings;
+    _profileFuture = widget.accountRepository.getProfile();
+    if (_assistantSettings != null) {
       _isLoadingAiSetting = true;
       unawaited(_loadAiSettings());
     }
   }
 
   Future<void> _loadAiSettings() async {
-    final repo = _assistantRepository;
+    final repo = _assistantSettings;
     if (repo == null) return;
     try {
       final allow = await repo.getAllowUnsavedMealPlan();
@@ -71,7 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _toggleAllowUnsavedMealPlan(bool newValue) async {
-    final repo = _assistantRepository;
+    final repo = _assistantSettings;
     if (repo == null || _isLoadingAiSetting || _isSavingAiSetting) return;
     final previous = _allowUnsavedMealPlan;
     setState(() {
@@ -133,7 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () async {
               Navigator.pop(dialogContext);
               try {
-                await defaultAuthClient.signOutDevice();
+                await widget.authClient.signOutDevice();
                 AppImageCache.clear();
               } catch (_) {
                 if (mounted) {
@@ -165,14 +175,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         // Profile Header Card
         FutureBuilder(
-          future: isClientReady ? client.userProfile.get() : null,
+          future: _profileFuture,
           builder: (context, snapshot) {
-            final dynamic profile = snapshot.data;
+            final profile = snapshot.data;
             final ctrlProfile = widget.settingsController?.profile;
-            final fullName =
-                (profile?.fullName as String?)?.trim() ?? ctrlProfile?.name;
-            final userName = (profile?.userName as String?)?.trim();
-            final email = (profile?.email as String?)?.trim();
+            final fullName = profile?.fullName?.trim() ?? ctrlProfile?.name;
+            final userName = profile?.userName?.trim();
+            final email = profile?.email?.trim();
 
             final displayName = (fullName != null && fullName.isNotEmpty)
                 ? fullName
@@ -198,9 +207,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 borderRadius: BorderRadius.circular(AppRadii.lg),
                 onTap: () => _navigateTo(
                   EditProfileScreen(
+                    accountRepository: widget.accountRepository,
+                    imageRepository: widget.imageRepository,
                     onProfileUpdated: () {
                       widget.settingsController?.load();
-                      setState(() {});
+                      setState(() {
+                        _profileFuture = widget.accountRepository.getProfile();
+                      });
                     },
                   ),
                 ),
@@ -267,20 +280,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.lock_outline,
               title: 'Đổi mật khẩu',
               subtitle: 'Cập nhật mật khẩu đăng nhập an toàn',
-              onTap: () => _navigateTo(const ChangePasswordScreen()),
+              onTap: () => _navigateTo(
+                ChangePasswordScreen(
+                  accountRepository: widget.accountRepository,
+                  authRepository: widget.authRepository,
+                ),
+              ),
             ),
             _SettingsTile(
               icon: Icons.link_outlined,
               title: 'Liên kết tài khoản',
               subtitle: 'Email, Google, Apple ID',
-              onTap: () => _navigateTo(const AccountLinkingScreen()),
+              onTap: () => _navigateTo(
+                AccountLinkingScreen(
+                  accountRepository: widget.accountRepository,
+                ),
+              ),
             ),
             _SettingsTile(
               icon: Icons.person_remove_outlined,
               title: 'Xóa tài khoản',
               subtitle: 'Xóa vĩnh viễn tài khoản và dữ liệu',
               titleColor: AppColors.danger,
-              onTap: () => _navigateTo(const DeleteAccountScreen()),
+              onTap: () => _navigateTo(
+                DeleteAccountScreen(
+                  accountRepository: widget.accountRepository,
+                  authClient: widget.authClient,
+                ),
+              ),
             ),
             _SettingsTile(
               icon: Icons.logout_rounded,
@@ -306,7 +333,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged:
                   (_isLoadingAiSetting ||
                       _isSavingAiSetting ||
-                      _assistantRepository == null)
+                      _assistantSettings == null)
                   ? null
                   : _toggleAllowUnsavedMealPlan,
               activeTrackColor: AppColors.primary,

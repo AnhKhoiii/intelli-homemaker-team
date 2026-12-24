@@ -15,6 +15,8 @@ import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:intelli_homemaker_client/src/protocol/app_user.dart'
     as _ik066mrt;
+import 'package:intelli_homemaker_client/src/protocol/assistant/assistant_consent_view.dart'
+    as _ihggeuew;
 import 'package:intelli_homemaker_client/src/protocol/assistant/assistant_conversation_summary.dart'
     as _i2tyi5nm;
 import 'package:intelli_homemaker_client/src/protocol/assistant/assistant_conversation_view.dart'
@@ -25,6 +27,8 @@ import 'package:intelli_homemaker_client/src/protocol/assistant/assistant_reply.
     as _i3zm0eq6;
 import 'package:intelli_homemaker_client/src/protocol/assistant/assistant_settings_view.dart'
     as _ibkp8ufz;
+import 'package:intelli_homemaker_client/src/protocol/assistant/meal_dish_ref.dart'
+    as _iaw3pmc1;
 import 'package:intelli_homemaker_client/src/protocol/category.dart'
     as _i84vwr39;
 import 'package:intelli_homemaker_client/src/protocol/category_food_item.dart'
@@ -45,6 +49,10 @@ import 'package:intelli_homemaker_client/src/protocol/fridge_food_monthly_stat.d
     as _i6zhq424;
 import 'package:intelli_homemaker_client/src/protocol/fridge_Item.dart'
     as _ifbb5uaf;
+import 'package:intelli_homemaker_client/src/protocol/meal_plan_change/meal_plan_change.dart'
+    as _it8z6j1i;
+import 'package:intelli_homemaker_client/src/protocol/meal_plan_change/meal_plan_change_result.dart'
+    as _i6wbpbtc;
 import 'package:intelli_homemaker_client/src/protocol/meal_plan_entry.dart'
     as _ilmf0lor;
 import 'package:intelli_homemaker_client/src/protocol/meal_recipe.dart'
@@ -294,19 +302,22 @@ class EndpointAssistant extends _isc.EndpointRef {
   @override
   String get name => 'assistant';
 
-  /// `true` khi người gọi đã đồng ý và sự đồng ý còn hiệu lực.
-  _ida.Future<bool> getConsentStatus() => caller.callServerEndpoint<bool>(
-    'assistant',
-    'getConsentStatus',
-    {},
-  );
+  /// Người gọi đã đồng ý chưa (đúng nơi nhận hiện tại), kèm nơi nhận dữ liệu.
+  _ida.Future<_ihggeuew.AssistantConsentView> getConsentStatus() =>
+      caller.callServerEndpoint<_ihggeuew.AssistantConsentView>(
+        'assistant',
+        'getConsentStatus',
+        {},
+      );
 
-  /// Đồng ý cho trợ lý gửi dữ liệu tủ lạnh tới dịch vụ AI.
-  _ida.Future<void> giveConsent() => caller.callServerEndpoint<void>(
-    'assistant',
-    'giveConsent',
-    {},
-  );
+  /// Đồng ý cho trợ lý gửi dữ liệu tủ lạnh tới [recipientId], là nơi nhận
+  /// trên thẻ người dùng đã xem.
+  _ida.Future<void> giveConsent(String recipientId) =>
+      caller.callServerEndpoint<void>(
+        'assistant',
+        'giveConsent',
+        {'recipientId': recipientId},
+      );
 
   /// Rút lại sự đồng ý và xóa toàn bộ lịch sử trò chuyện của người gọi trong
   /// cùng một transaction.
@@ -488,8 +499,8 @@ class EndpointFamilyGroup extends _isc.EndpointRef {
 
 /// API quản lý công việc gia đình ([FamilyTask]).
 ///
-/// Yêu cầu đăng nhập. Mọi thao tác đều kiểm tra quyền thành viên trong nhóm gia đình
-/// tương ứng trước khi xử lý.
+/// Yêu cầu đăng nhập. Endpoint chỉ xác định người gọi, kiểm tra họ thuộc gia
+/// đình rồi gọi [FamilyTaskService]; mọi luật nghiệp vụ nằm trong service.
 /// {@category Endpoint}
 class EndpointFamilyTask extends _isc.EndpointRef {
   EndpointFamilyTask(_isc.EndpointCaller caller) : super(caller);
@@ -497,11 +508,7 @@ class EndpointFamilyTask extends _isc.EndpointRef {
   @override
   String get name => 'familyTask';
 
-  /// Tạo công việc mới trong nhóm gia đình.
-  ///
-  /// Người gọi phải là thành viên nhóm. Người được giao việc (`assignedToId`)
-  /// cũng phải là thành viên nhóm.
-  /// Nếu có hạn chót (`dueDate`), tự động lên lịch thông báo nhắc việc.
+  /// Tạo công việc mới trong nhóm gia đình. Người gọi phải là thành viên nhóm.
   _ida.Future<_ijd0lc37.FamilyTask> create(_ijd0lc37.FamilyTask task) =>
       caller.callServerEndpoint<_ijd0lc37.FamilyTask>(
         'familyTask',
@@ -511,7 +518,7 @@ class EndpointFamilyTask extends _isc.EndpointRef {
 
   /// Lấy danh sách công việc của nhóm gia đình [familyGroupId].
   ///
-  /// Người gọi phải là thành viên của nhóm. Công việc cá nhân chỉ hiển thị cho người tạo.
+  /// Công việc cá nhân chỉ hiển thị cho người tạo.
   _ida.Future<List<_ijd0lc37.FamilyTask>> listByFamily(
     _isc.UuidValue familyGroupId, {
     int? limit,
@@ -527,8 +534,6 @@ class EndpointFamilyTask extends _isc.EndpointRef {
   );
 
   /// Lấy chi tiết công việc theo [taskId].
-  ///
-  /// Người gọi phải là thành viên của nhóm gia đình sở hữu công việc này.
   _ida.Future<_ijd0lc37.FamilyTask> getById(_isc.UuidValue taskId) =>
       caller.callServerEndpoint<_ijd0lc37.FamilyTask>(
         'familyTask',
@@ -537,9 +542,6 @@ class EndpointFamilyTask extends _isc.EndpointRef {
       );
 
   /// Cập nhật thông tin công việc.
-  ///
-  /// Người gọi phải là thành viên của nhóm gia đình sở hữu công việc này.
-  /// Nếu chỉ định người thực hiện mới (`assignedToId`), người đó cũng phải là thành viên nhóm.
   _ida.Future<_ijd0lc37.FamilyTask> update(_ijd0lc37.FamilyTask task) =>
       caller.callServerEndpoint<_ijd0lc37.FamilyTask>(
         'familyTask',
@@ -548,8 +550,6 @@ class EndpointFamilyTask extends _isc.EndpointRef {
       );
 
   /// Xóa công việc theo [taskId].
-  ///
-  /// Người gọi phải là thành viên của nhóm gia đình sở hữu công việc này.
   _ida.Future<bool> delete(_isc.UuidValue taskId) =>
       caller.callServerEndpoint<bool>(
         'familyTask',
@@ -561,7 +561,8 @@ class EndpointFamilyTask extends _isc.EndpointRef {
 /// API quản lý thực phẩm trong tủ lạnh gia đình ([FridgeItem]).
 ///
 /// Yêu cầu đăng nhập. Mọi thành viên trong nhóm gia đình đều có quyền xem, thêm,
-/// sửa và xóa thực phẩm trong tủ lạnh của nhóm.
+/// sửa và xóa thực phẩm trong tủ lạnh của nhóm. Endpoint chỉ kiểm quyền rồi gọi
+/// service; giao dịch thống kê và lời nhắc hạn nằm trong [FridgeItemService].
 /// {@category Endpoint}
 class EndpointFridgeItem extends _isc.EndpointRef {
   EndpointFridgeItem(_isc.EndpointCaller caller) : super(caller);
@@ -678,6 +679,9 @@ class EndpointFridgeStats extends _isc.EndpointRef {
 ///
 /// `getFoodItemImage` / `getCategoryImage` / `getUserAvatar` đọc ảnh version mới
 /// nhất, trả về `null` nếu chưa có; ai đăng nhập cũng đọc được, không cần admin.
+///
+/// Endpoint chỉ kiểm quyền rồi gọi [ImageService]; luật quyền theo công thức nằm
+/// ở [MealRecipeAccess].
 /// {@category Endpoint}
 class EndpointImage extends _isc.EndpointRef {
   EndpointImage(_isc.EndpointCaller caller) : super(caller);
@@ -868,6 +872,34 @@ class EndpointMealPlanEntry extends _isc.EndpointRef {
         'delete',
         {'id': id},
       );
+
+  /// Ghi một thay đổi lịch ăn đã xác nhận từ trợ lý (chuyển, đổi món, gộp
+  /// bữa), mọi bước cùng thành công hoặc cùng không.
+  ///
+  /// Lỗi tới app dưới dạng [MealPlanChangeException]. Bữa không tồn tại hoặc
+  /// thuộc gia đình khác đều là `entryChanged`, nên không lộ bữa của nhà khác.
+  _ida.Future<_i6wbpbtc.MealPlanChangeResult> applyChange(
+    _it8z6j1i.MealPlanChange change,
+  ) => caller.callServerEndpoint<_i6wbpbtc.MealPlanChangeResult>(
+    'mealPlanEntry',
+    'applyChange',
+    {'change': change},
+  );
+
+  /// Bỏ một món khỏi bữa. Món cuối cùng bị bỏ thì bữa bị xóa.
+  _ida.Future<void> removeDish(
+    _isc.UuidValue familyGroupId,
+    _isc.UuidValue entryId,
+    _iaw3pmc1.MealDishRef dish,
+  ) => caller.callServerEndpoint<void>(
+    'mealPlanEntry',
+    'removeDish',
+    {
+      'familyGroupId': familyGroupId,
+      'entryId': entryId,
+      'dish': dish,
+    },
+  );
 }
 
 /// API công thức nấu ăn.

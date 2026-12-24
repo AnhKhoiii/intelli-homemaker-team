@@ -33,6 +33,8 @@ abstract class FamilyTask
     this.assignedTo,
     required this.createById,
     this.createBy,
+    this.quantity,
+    this.unitName,
     this.dueDate,
     this.createdAt,
     this.assignedToName,
@@ -51,6 +53,8 @@ abstract class FamilyTask
     _i2j2xfrn.AppUser? assignedTo,
     required int createById,
     _i2j2xfrn.AppUser? createBy,
+    double? quantity,
+    String? unitName,
     DateTime? dueDate,
     DateTime? createdAt,
     String? assignedToName,
@@ -98,6 +102,8 @@ abstract class FamilyTask
           : _ihwr3b3k.Protocol().deserialize<_i2j2xfrn.AppUser>(
               jsonSerialization['createBy'],
             ),
+      quantity: (jsonSerialization['quantity'] as num?)?.toDouble(),
+      unitName: jsonSerialization['unitName'] as String?,
       dueDate: jsonSerialization['dueDate'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['dueDate']),
@@ -135,6 +141,10 @@ abstract class FamilyTask
 
   _i2j2xfrn.AppUser? createBy;
 
+  double? quantity;
+
+  String? unitName;
+
   DateTime? dueDate;
 
   DateTime? createdAt;
@@ -157,6 +167,8 @@ abstract class FamilyTask
     _i2j2xfrn.AppUser? assignedTo,
     int? createById,
     _i2j2xfrn.AppUser? createBy,
+    double? quantity,
+    String? unitName,
     DateTime? dueDate,
     DateTime? createdAt,
     String? assignedToName,
@@ -179,6 +191,8 @@ abstract class FamilyTask
       if (assignedTo != null) 'assignedTo': assignedTo?.toJson(),
       'createById': createById,
       if (createBy != null) 'createBy': createBy?.toJson(),
+      if (quantity != null) 'quantity': quantity,
+      if (unitName != null) 'unitName': unitName,
       if (dueDate != null) 'dueDate': dueDate?.toJson(),
       if (createdAt != null) 'createdAt': createdAt?.toJson(),
       if (assignedToName != null) 'assignedToName': assignedToName,
@@ -203,6 +217,8 @@ abstract class FamilyTask
       if (assignedTo != null) 'assignedTo': assignedTo?.toJsonForProtocol(),
       'createById': createById,
       if (createBy != null) 'createBy': createBy?.toJsonForProtocol(),
+      if (quantity != null) 'quantity': quantity,
+      if (unitName != null) 'unitName': unitName,
       if (dueDate != null) 'dueDate': dueDate?.toJson(),
       if (createdAt != null) 'createdAt': createdAt?.toJson(),
       if (assignedToName != null) 'assignedToName': assignedToName,
@@ -231,6 +247,8 @@ class _FamilyTaskImpl extends FamilyTask {
     _i2j2xfrn.AppUser? assignedTo,
     required int createById,
     _i2j2xfrn.AppUser? createBy,
+    double? quantity,
+    String? unitName,
     DateTime? dueDate,
     DateTime? createdAt,
     String? assignedToName,
@@ -247,6 +265,8 @@ class _FamilyTaskImpl extends FamilyTask {
          assignedTo: assignedTo,
          createById: createById,
          createBy: createBy,
+         quantity: quantity,
+         unitName: unitName,
          dueDate: dueDate,
          createdAt: createdAt,
          assignedToName: assignedToName,
@@ -269,6 +289,8 @@ class _FamilyTaskImpl extends FamilyTask {
     Object? assignedTo = _Undefined,
     int? createById,
     Object? createBy = _Undefined,
+    Object? quantity = _Undefined,
+    Object? unitName = _Undefined,
     Object? dueDate = _Undefined,
     Object? createdAt = _Undefined,
     Object? assignedToName = _Undefined,
@@ -297,6 +319,8 @@ class _FamilyTaskImpl extends FamilyTask {
       createBy: createBy is _i2j2xfrn.AppUser?
           ? createBy
           : this.createBy?.copyWith(),
+      quantity: quantity is double? ? quantity : this.quantity,
+      unitName: unitName is String? ? unitName : this.unitName,
       dueDate: dueDate is DateTime? ? dueDate : this.dueDate,
       createdAt: createdAt is DateTime? ? createdAt : this.createdAt,
       assignedToName: assignedToName is String?

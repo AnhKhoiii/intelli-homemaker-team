@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
     as protocol;
-import 'package:intelli_homemaker_flutter/features/assistant/application/assistant_controller.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod_assistant_repository.dart';
+import '../support/serverpod_assistant_facade.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/fridge_proposal.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/fridge_proposal_card.dart';
 import 'package:intelli_homemaker_flutter/shared/theme/app_theme.dart';
+import '../support/assistant_controllers.dart';
 
 const _familyUuid = '018e0000-0000-7000-8000-000000000001';
 const _applyUuid = '018e0000-0000-7000-8000-000000000002';
@@ -238,7 +238,7 @@ void main() {
           updatedCount: 1,
           alreadyApplied: false,
         );
-      final repo = ServerpodAssistantRepository(
+      final repo = ServerpodAssistantFacade(
         client: _FakeClient(
           fridgeItem: fridgeEndpoint,
           assistant: _FakeAssistantEndpoint(),
@@ -247,7 +247,7 @@ void main() {
         activeFamilyGroupIdProvider: () =>
             protocol.UuidValue.fromString(_familyUuid),
       );
-      final controller = AssistantController(repository: repo);
+      final controller = fridgeControllerFor(repo);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -320,7 +320,7 @@ void main() {
           updatedCount: 0,
           alreadyApplied: false,
         );
-      final repo = ServerpodAssistantRepository(
+      final repo = ServerpodAssistantFacade(
         client: _FakeClient(
           fridgeItem: fridgeEndpoint,
           assistant: _FakeAssistantEndpoint(),
@@ -415,7 +415,7 @@ void main() {
         updatedCount: 0,
         alreadyApplied: false,
       );
-    final repo = ServerpodAssistantRepository(
+    final repo = ServerpodAssistantFacade(
       client: _FakeClient(
         fridgeItem: fridgeEndpoint,
         assistant: _FakeAssistantEndpoint(),
@@ -424,7 +424,7 @@ void main() {
       activeFamilyGroupIdProvider: () =>
           protocol.UuidValue.fromString(_familyUuid),
     );
-    final controller = AssistantController(repository: repo);
+    final controller = fridgeControllerFor(repo);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -510,7 +510,7 @@ void main() {
   );
 
   test(
-    'mapper ServerpodAssistantRepository ánh xạ đúng update và delete từ server',
+    'mapper ServerpodAssistantFacade ánh xạ đúng update và delete từ server',
     () async {
       final assistantEndpoint = _FakeAssistantEndpoint()
         ..nextReply = protocol.AssistantReply(
@@ -564,7 +564,7 @@ void main() {
           ),
         );
 
-      final repo = ServerpodAssistantRepository(
+      final repo = ServerpodAssistantFacade(
         client: _FakeClient(
           fridgeItem: _FakeFridgeItemEndpoint(),
           assistant: assistantEndpoint,

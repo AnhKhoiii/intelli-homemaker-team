@@ -1,38 +1,23 @@
-import 'package:flutter/foundation.dart';
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
     as protocol;
 
-import '../../../client.dart' as app_client;
 import '../domain/task_assignee.dart';
 import '../domain/task_draft.dart';
 import '../domain/task_item.dart';
+import 'family_task_mapper.dart';
 import 'task_repository.dart';
 
 /// Repository công việc gia đình và danh sách mua sắm kết nối Serverpod Endpoint ([FamilyTaskEndpoint]).
 class ServerpodTaskRepository implements TaskRepository {
   ServerpodTaskRepository({
-    this.client,
+    required this.client,
     this.activeFamilyGroupIdProvider,
   });
 
-  final protocol.Client? client;
+  final protocol.Client client;
   final protocol.UuidValue? Function()? activeFamilyGroupIdProvider;
 
-  protocol.Client get _client => client ?? app_client.client;
-
-  /// Thêm hoặc gỡ thẻ trạng thái ([taskDoneTag], [taskPersonalTag]) mà không phụ thuộc dấu cách thừa sau khi server trim.
-  static String applyDescriptionTag(
-    String description,
-    String tag,
-    bool present,
-  ) {
-    final cleaned = description
-        .replaceAll(RegExp(RegExp.escape(tag), caseSensitive: false), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (!present) return cleaned;
-    return cleaned.isEmpty ? tag : '$tag $cleaned';
-  }
+  protocol.Client get _client => client;
 
   @override
   Future<List<TaskItem>> getTasks(TaskScope scope) async {
@@ -52,7 +37,7 @@ class ServerpodTaskRepository implements TaskRepository {
       if (batch.length < pageSize) break;
       offset += batch.length;
     }
-    final mapped = tasks.map(mapProtocolTask).toList();
+    final mapped = tasks.map(taskItemFromProtocol).toList();
 
     if (scope == TaskScope.personal) {
       return mapped.where((t) => t.scope == TaskScope.personal).toList();
@@ -66,19 +51,7 @@ class ServerpodTaskRepository implements TaskRepository {
     if (familyId == null) return const [];
 
     final members = await _client.familyGroup.listMembers(familyId);
-    return members.map((m) {
-      final id = m.appUserId.toString();
-      final name = _resolveMemberName(
-        displayName: m.displayName,
-        userName: m.userName,
-        appUserId: m.appUserId,
-      );
-      return TaskAssignee(
-        id: id,
-        name: name,
-        avatarText: _initials(name),
-      );
-    }).toList();
+    return members.map(taskAssigneeFromMember).toList();
   }
 
   @override
@@ -97,12 +70,12 @@ class ServerpodTaskRepository implements TaskRepository {
 
     var description = stripTaskControlTags(normalized.description ?? '');
     if (normalized.scope == TaskScope.personal) {
-      description = applyDescriptionTag(description, taskPersonalTag, true);
+      description = applyTaskTag(description, taskPersonalTag, true);
     }
     description = truncateTaskText(description, maxTaskDescriptionLength);
 
     final items = [
-      for (final item in normalized.items) _toFoodItemInstance(item),
+      for (final item in normalized.items) foodItemInstanceFromDraft(item),
     ];
 
     final task = protocol.FamilyTask(
@@ -110,43 +83,19 @@ class ServerpodTaskRepository implements TaskRepository {
       name: normalized.title,
       description: description,
       items: items,
+      quantity: normalized.quantity,
+      unitName: normalized.unit,
       assignedToId: resolvedAssigneeId,
       createById: resolvedAssigneeId,
       dueDate: normalized.dueDate,
     );
 
     final created = await _client.familyTask.create(task);
-    return mapProtocolTask(created);
-  }
-
-  protocol.FoodItemInstance _toFoodItemInstance(TaskDraftItem item) {
-    final unitId = item.measuringUnitId == null
-        ? null
-        : protocol.UuidValue.fromString(item.measuringUnitId!);
-    return protocol.FoodItemInstance(
-      foodItem: protocol.FoodItem(
-        id: protocol.UuidValue.fromString(item.foodItemId),
-        name: item.name,
-      ),
-      quantity: item.quantity,
-      measuringUnit: unitId == null
-          ? null
-          : protocol.MeasuringUnit(
-              id: unitId,
-              name: item.unitName ?? '',
-              // baseUnitId bắt buộc trong model sinh tự động nên gán bằng chính id đơn vị.
-              baseUnitId: unitId,
-              scaleFactor: 1,
-            ),
-    );
+    return taskItemFromProtocol(created);
   }
 
   @override
-  Future<TaskItem> updateTask(TaskItem task) =>
-      updateTaskDetails(task, updateDescription: false);
-
-  /// Cập nhật công việc, cho phép ghi đè mô tả khi [updateDescription] là `true`.
-  Future<TaskItem> updateTaskDetails(
+  Future<TaskItem> updateTask(
     TaskItem task, {
     bool updateDescription = false,
   }) async {
@@ -163,12 +112,12 @@ class ServerpodTaskRepository implements TaskRepository {
     var description = updateDescription && task.description != null
         ? stripTaskControlTags(task.description!)
         : (existing.description ?? '');
-    description = applyDescriptionTag(
+    description = applyTaskTag(
       description,
       taskPersonalTag,
       task.scope == TaskScope.personal,
     );
-    description = applyDescriptionTag(description, taskDoneTag, task.isDone);
+    description = applyTaskTag(description, taskDoneTag, task.isDone);
     description = truncateTaskText(description, maxTaskDescriptionLength);
 
     final updated = protocol.FamilyTask(
@@ -177,6 +126,8 @@ class ServerpodTaskRepository implements TaskRepository {
       name: task.title,
       description: description,
       items: existing.items,
+      quantity: task.quantity,
+      unitName: task.unit,
       assignedToId: resolvedAssigneeId,
       createById: existing.createById,
       dueDate: task.dueDate,
@@ -184,7 +135,7 @@ class ServerpodTaskRepository implements TaskRepository {
     );
 
     final result = await _client.familyTask.update(updated);
-    return mapProtocolTask(result);
+    return taskItemFromProtocol(result);
   }
 
   @override
@@ -199,47 +150,13 @@ class ServerpodTaskRepository implements TaskRepository {
     );
 
     final description = truncateTaskText(
-      applyDescriptionTag(task.description ?? '', taskDoneTag, isDone),
+      applyTaskTag(task.description ?? '', taskDoneTag, isDone),
       maxTaskDescriptionLength,
     );
 
     final updated = task.copyWith(description: description);
     final result = await _client.familyTask.update(updated);
-    return mapProtocolTask(result);
-  }
-
-  /// Ánh xạ bản ghi Serverpod [protocol.FamilyTask] sang domain [TaskItem].
-  @visibleForTesting
-  TaskItem mapProtocolTask(protocol.FamilyTask task) {
-    final description = task.description ?? '';
-    final isDone = description.contains(taskDoneTag);
-    final isPersonal = description.contains(taskPersonalTag);
-    final cleanedDescription = stripTaskControlTags(description);
-    final title = task.name ?? 'Công việc';
-
-    TaskAssignee? assignee;
-    if (task.assignedToId > 0) {
-      final name = _resolveMemberName(
-        displayName: task.assignedToName,
-        appUserId: task.assignedToId,
-      );
-      assignee = TaskAssignee(
-        id: task.assignedToId.toString(),
-        name: name,
-        avatarText: _initials(name),
-      );
-    }
-
-    return TaskItem(
-      id: task.id!.uuid,
-      title: title,
-      scope: isPersonal ? TaskScope.personal : TaskScope.family,
-      isDone: isDone,
-      description: cleanedDescription.isEmpty ? null : cleanedDescription,
-      // Server trả UTC, còn giao diện đọc ngày, tháng, năm theo giờ máy.
-      dueDate: task.dueDate?.toLocal(),
-      assignee: assignee,
-    );
+    return taskItemFromProtocol(result);
   }
 
   int _resolveAssigneeId(
@@ -254,32 +171,5 @@ class ServerpodTaskRepository implements TaskRepository {
       return parsed;
     }
     return members.first.appUserId;
-  }
-
-  String _resolveMemberName({
-    String? displayName,
-    String? userName,
-    required int appUserId,
-  }) {
-    final trimmed = displayName?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) return trimmed;
-    final trimmedUser = userName?.trim();
-    if (trimmedUser != null && trimmedUser.isNotEmpty) return trimmedUser;
-    return 'Thành viên #$appUserId';
-  }
-
-  String _initials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'TV';
-    if (parts.length == 1) {
-      final single = parts.first;
-      return (single.length >= 2 ? single.substring(0, 2) : single)
-          .toUpperCase();
-    }
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 }

@@ -7,6 +7,11 @@ Build for multiple users, use Serverpod's built-in authentication, which is alre
 
 Intelli Homemaker helps families manage a shared fridge, tasks, meal plans, recipes and monthly food stats. It has a user app and an admin web app. UI text is in Vietnamese.
 
+## Stack
+
+- Dart `^3.12.2`, Flutter `^3.44.4`, Serverpod `4.0.2`, PostgreSQL
+- One pub workspace: `intelli_homemaker_client` (generated), `intelli_homemaker_server`, `intelli_homemaker_flutter`
+
 ## Architecture & Knowledge Base
 Before starting any new task, consult [ARCHITECTURE.md](ARCHITECTURE.md). It contains comprehensive knowledge about the system architecture, domain models, database schema, services, and endpoints analyzed across the project. Always update `ARCHITECTURE.md` when introducing new services, endpoints, or architectural patterns, and do NOT re-explore files and modules already documented there.
 
@@ -70,6 +75,7 @@ Always reply to the user in Vietnamese. Keep code, file paths, commands, and tec
 - [intelli_homemaker_flutter/AGENTS.md](intelli_homemaker_flutter/AGENTS.md) (Flutter user app and admin app: structure and conventions)
 - [intelli_homemaker_flutter/lib/features/assistant/AGENTS.md](intelli_homemaker_flutter/lib/features/assistant/AGENTS.md): Flutter assistant chat feature
 - [intelli_homemaker_server/lib/src/services/assistant/AGENTS.md](intelli_homemaker_server/lib/src/services/assistant/AGENTS.md): Serverpod Gemini assistant service
+- `docs/scope/` and `docs/specs/` hold the scope and feature specs. `docs/` is ignored by git, so a fresh clone does not have them.
 
 ## Agent skills
 

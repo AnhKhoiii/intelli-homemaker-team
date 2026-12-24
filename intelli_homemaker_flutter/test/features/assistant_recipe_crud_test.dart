@@ -3,17 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intelli_homemaker_client/intelli_homemaker_client.dart'
     as protocol;
 import 'package:intelli_homemaker_flutter/app/app_theme.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/application/assistant_controller.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/data/mock_assistant_repository.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod_assistant_repository.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/data/serverpod/assistant_action_mapper.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/assistant_failure.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/chat_message.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/presentation/actions/action_proposal_registry.dart';
+import 'package:intelli_homemaker_flutter/features/assistant/domain/recipe_proposal_submit.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/domain/quota_status.dart';
-import 'package:intelli_homemaker_flutter/features/assistant/presentation/assistant_chat_screen.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/meal_suggestion_card.dart';
 import 'package:intelli_homemaker_flutter/features/assistant/presentation/widgets/recipe_proposal_sheet.dart';
-import 'package:intelli_homemaker_flutter/features/settings/domain/recipe_draft.dart';
-import 'package:intelli_homemaker_flutter/features/settings/domain/recipe_ingredient.dart';
+import 'package:intelli_homemaker_flutter/features/recipes/domain/recipe_draft.dart';
+import 'package:intelli_homemaker_flutter/features/recipes/domain/recipe_ingredient.dart';
+import '../support/assistant_controllers.dart';
+import '../support/assistant_chat_harness.dart';
 
 protocol.MealSuggestion _protocolMeal(
   String name, {
@@ -78,7 +80,7 @@ Future<void> _openChatAndAsk(
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.lightTheme,
-      home: AssistantChatScreen(
+      home: buildAssistantChat(
         repository: repository,
         onGoToFamily: () {},
         familyName: 'Gia đình A',
@@ -96,7 +98,7 @@ Future<void> _openChatAndAsk(
 }
 
 void main() {
-  group('ServerpodAssistantRepository recipe action mapper', () {
+  group('AC-2: ánh xạ công thức thuần, không cần client', () {
     test(
       'maps createRecipe, updateRecipe, deleteRecipe and recipeDraft fields',
       () {
@@ -132,7 +134,7 @@ void main() {
           steps: ['Đánh trứng', 'Chiên vàng'],
         );
 
-        final createAction = ServerpodAssistantRepository.mapActionView(
+        final createAction = assistantActionView(
           protocol.AssistantAction(
             type: protocol.AssistantActionType.createRecipe,
             meal: _protocolMeal('Trứng chiên hành'),
@@ -160,7 +162,7 @@ void main() {
         expect(createAction.recipeDraft!.unmatchedIngredients, ['Hành lá']);
         expect(createAction.recipeDraft!.steps, ['Đánh trứng', 'Chiên vàng']);
 
-        final updateAction = ServerpodAssistantRepository.mapActionView(
+        final updateAction = assistantActionView(
           protocol.AssistantAction(
             type: protocol.AssistantActionType.updateRecipe,
             meal: _protocolMeal('Trứng chiên hành', recipeId: targetUuid),
@@ -176,7 +178,7 @@ void main() {
         expect(updateAction.targetLabel, 'Trứng chiên cũ');
         expect(updateAction.recipeDraft!.name, 'Trứng chiên hành');
 
-        final deleteAction = ServerpodAssistantRepository.mapActionView(
+        final deleteAction = assistantActionView(
           protocol.AssistantAction(
             type: protocol.AssistantActionType.deleteRecipe,
             meal: _protocolMeal('Trứng chiên cũ', recipeId: targetUuid),
@@ -192,7 +194,7 @@ void main() {
 
         // Thiếu targetId hoặc recipeDraft -> trả về null để không hiện thẻ hỏng.
         expect(
-          ServerpodAssistantRepository.mapActionView(
+          assistantActionView(
             protocol.AssistantAction(
               type: protocol.AssistantActionType.updateRecipe,
               meal: _protocolMeal('Thiếu draft'),
@@ -203,7 +205,7 @@ void main() {
           isNull,
         );
         expect(
-          ServerpodAssistantRepository.mapActionView(
+          assistantActionView(
             protocol.AssistantAction(
               type: protocol.AssistantActionType.deleteRecipe,
               meal: _protocolMeal('Thiếu targetId'),
@@ -216,7 +218,7 @@ void main() {
     );
   });
 
-  group('MealSuggestionCard Lưu công thức button', () {
+  group('AC-5: nút Lưu công thức trên thẻ gợi ý', () {
     testWidgets(
       'shows Lưu công thức when recipeId == null and calls onSaveRecipe; hides it when recipeId != null',
       (tester) async {
@@ -301,7 +303,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.lightTheme,
-            home: AssistantChatScreen(
+            home: buildAssistantChat(
               repository: exhaustedRepo,
               onGoToFamily: () {},
               familyName: 'Gia đình A',
@@ -314,7 +316,7 @@ void main() {
     );
   });
 
-  group('Recipe CRUD proposals & RecipeProposalSheet', () {
+  group('AC-5: đề xuất CRUD công thức và RecipeProposalSheet', () {
     testWidgets(
       'createRecipe opens RecipeProposalSheet with ingredients, unmatched warning, steps, scope choice and saves',
       (tester) async {
@@ -565,12 +567,20 @@ void main() {
     );
   });
 
-  group('isFamilyCurrent guard for recipe CRUD', () {
-    test(
+  group('AC-5: kiểm tra gia đình khi CRUD công thức', () {
+    testWidgets(
       'refuses executing createRecipe, updateRecipe, deleteRecipe when activeFamilyId changed',
-      () async {
+      (tester) async {
         final repo = _RecipeMockRepository()..familyId = 'family-a';
-        final controller = AssistantController(repository: repo);
+        final recipes = FakeAssistantRecipeActions();
+        final registry = ActionProposalRegistry.standard(
+          actions: actionControllerFor(repo, assistantControllerFor(repo)),
+          mealPlans: repo,
+          tasks: FakeAssistantTaskActions(),
+          recipes: recipes,
+          onMealPlanChanged: () {},
+        );
+        final context = await pumpChatContext(tester);
 
         // Đổi gia đình đang chọn trong app.
         repo.familyId = 'family-b';
@@ -594,34 +604,20 @@ void main() {
           targetLabel: 'Phở',
         );
 
-        var createCalled = false;
-        final resCreate = await controller.confirmCreateRecipeAction(
-          createRecipe,
-          () async => createCalled = true,
-        );
+        final all = [createRecipe, updateRecipe, deleteRecipe];
+        for (final action in all) {
+          // ignore: use_build_context_synchronously
+          await registry.handlerFor(action.kind)!.confirm(context, action);
+        }
 
-        var updateCalled = false;
-        final resUpdate = await controller.confirmUpdateRecipeAction(
-          updateRecipe,
-          (_) async => updateCalled = true,
-        );
+        for (final action in all) {
+          expect(action.status, ActionStatus.failed, reason: '${action.kind}');
+          expect(action.note, AssistantFailure.familyChangedMessage);
+        }
 
-        var deleteCalled = false;
-        final resDelete = await controller.confirmDeleteRecipeAction(
-          deleteRecipe,
-          (_) async => deleteCalled = true,
-        );
-
-        expect(resCreate.done, isFalse);
-        expect(resCreate.message, AssistantFailure.familyChangedMessage);
-        expect(resUpdate.done, isFalse);
-        expect(resUpdate.message, AssistantFailure.familyChangedMessage);
-        expect(resDelete.done, isFalse);
-        expect(resDelete.message, AssistantFailure.familyChangedMessage);
-
-        expect(createCalled, isFalse);
-        expect(updateCalled, isFalse);
-        expect(deleteCalled, isFalse);
+        expect(recipes.created, isEmpty);
+        expect(recipes.updated, isEmpty);
+        expect(recipes.deleted, isEmpty);
       },
     );
   });

@@ -1,0 +1,14 @@
+### Một thay đổi lịch ăn người dùng đã xác nhận. Server ghi mọi bước trong một
+### transaction.
+class: MealPlanChange
+fields:
+  familyGroupId: UuidValue
+  entryId: UuidValue
+  ### Món bị chuyển hoặc đổi. Rỗng là cả bữa.
+  dish: MealDishRef?
+  ### Món thay cho `dish`, hoặc món thêm vào bữa trống.
+  newDish: MealDishRef?
+  ### Thời điểm mới của bữa. Rỗng là giữ ngày.
+  scheduledAt: DateTime?
+  ### `breakfast`, `lunch`, `dinner` hoặc `snack`. Rỗng là giữ bữa.
+  mealType: String?

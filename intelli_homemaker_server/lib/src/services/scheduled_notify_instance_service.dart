@@ -45,10 +45,15 @@ class ScheduledNotifyInstanceService {
   /// Tạo một thông báo mới.
   Future<ScheduledNotifyInstance> create(
     Session session,
-    ScheduledNotifyInstance instance,
-  ) async {
+    ScheduledNotifyInstance instance, {
+    Transaction? transaction,
+  }) async {
     _validate(instance);
-    return ScheduledNotifyInstance.db.insertRow(session, instance);
+    return ScheduledNotifyInstance.db.insertRow(
+      session,
+      instance,
+      transaction: transaction,
+    );
   }
 
   /// Tạo danh sách thông báo theo lô (ví dụ cho toàn bộ thành viên gia đình).
@@ -63,14 +68,23 @@ class ScheduledNotifyInstanceService {
   }
 
   /// Xóa thông báo theo [id].
-  Future<bool> delete(Session session, UuidValue id) async {
-    final existing = await ScheduledNotifyInstance.db.findById(session, id);
+  Future<bool> delete(
+    Session session,
+    UuidValue id, {
+    Transaction? transaction,
+  }) async {
+    final existing = await ScheduledNotifyInstance.db.findById(
+      session,
+      id,
+      transaction: transaction,
+    );
     if (existing == null) {
       throw const NotFoundException('Thông báo không tồn tại.');
     }
     final deleted = await ScheduledNotifyInstance.db.deleteRow(
       session,
       existing,
+      transaction: transaction,
     );
     return deleted.id != null;
   }
